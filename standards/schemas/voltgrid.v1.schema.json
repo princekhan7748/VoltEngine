@@ -1,0 +1,1781 @@
+{
+  "$defs": {
+    "BranchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "loading_percent": {
+          "title": "Loading Percent",
+          "type": "number"
+        },
+        "i_ka": {
+          "title": "I Ka",
+          "type": "number"
+        },
+        "p_from_mw": {
+          "title": "P From Mw",
+          "type": "number"
+        },
+        "q_from_mvar": {
+          "title": "Q From Mvar",
+          "type": "number"
+        },
+        "p_to_mw": {
+          "title": "P To Mw",
+          "type": "number"
+        },
+        "q_to_mvar": {
+          "title": "Q To Mvar",
+          "type": "number"
+        },
+        "pl_mw": {
+          "default": 0.0,
+          "title": "Pl Mw",
+          "type": "number"
+        },
+        "ql_mvar": {
+          "default": 0.0,
+          "title": "Ql Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "loading_percent",
+        "i_ka",
+        "p_from_mw",
+        "q_from_mvar",
+        "p_to_mw",
+        "q_to_mvar"
+      ],
+      "title": "BranchResult",
+      "type": "object"
+    },
+    "Bus": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "kind": {
+          "default": "busbar",
+          "enum": [
+            "busbar",
+            "node"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "vn_kv": {
+          "exclusiveMinimum": 0,
+          "title": "Vn Kv",
+          "type": "number"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zone"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "vn_kv"
+      ],
+      "title": "Bus",
+      "type": "object"
+    },
+    "BusResult": {
+      "additionalProperties": false,
+      "properties": {
+        "vm_pu": {
+          "title": "Vm Pu",
+          "type": "number"
+        },
+        "va_degree": {
+          "title": "Va Degree",
+          "type": "number"
+        },
+        "p_mw": {
+          "default": 0.0,
+          "title": "P Mw",
+          "type": "number"
+        },
+        "q_mvar": {
+          "default": 0.0,
+          "title": "Q Mvar",
+          "type": "number"
+        }
+      },
+      "required": [
+        "vm_pu",
+        "va_degree"
+      ],
+      "title": "BusResult",
+      "type": "object"
+    },
+    "EdgeLayout": {
+      "additionalProperties": false,
+      "description": "Routing of a two-terminal element between its buses.",
+      "properties": {
+        "waypoints": {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "title": "Waypoints",
+          "type": "array"
+        }
+      },
+      "title": "EdgeLayout",
+      "type": "object"
+    },
+    "ExternalGrid": {
+      "additionalProperties": false,
+      "description": "Utility infeed / slack. Short-circuit data required for IEC 60909.",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "vm_pu": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Vm Pu",
+          "type": "number"
+        },
+        "va_degree": {
+          "default": 0.0,
+          "title": "Va Degree",
+          "type": "number"
+        },
+        "s_sc_max_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "S Sc Max Mva"
+        },
+        "s_sc_min_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "S Sc Min Mva"
+        },
+        "rx_max": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rx Max"
+        },
+        "rx_min": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rx Min"
+        },
+        "x0x_max": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X0X Max"
+        },
+        "r0x0_max": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "R0X0 Max"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus"
+      ],
+      "title": "ExternalGrid",
+      "type": "object"
+    },
+    "Generator": {
+      "additionalProperties": false,
+      "description": "Synchronous machine (PV bus, or slack if ``slack`` is true).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "p_mw": {
+          "minimum": 0,
+          "title": "P Mw",
+          "type": "number"
+        },
+        "vm_pu": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Vm Pu",
+          "type": "number"
+        },
+        "sn_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Sn Mva",
+          "type": "number"
+        },
+        "vn_kv": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vn Kv"
+        },
+        "xdss_pu": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Subtransient reactance x''d",
+          "title": "Xdss Pu"
+        },
+        "rdss_ohm": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rdss Ohm"
+        },
+        "cos_phi": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cos Phi"
+        },
+        "min_q_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Q Mvar"
+        },
+        "max_q_mvar": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Q Mvar"
+        },
+        "slack": {
+          "default": false,
+          "title": "Slack",
+          "type": "boolean"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "p_mw",
+        "sn_mva"
+      ],
+      "title": "Generator",
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "description": "Overhead line or cable (pi model). Parameters per circuit.",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "kind": {
+          "default": "cable",
+          "enum": [
+            "cable",
+            "overhead"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "from_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "From Bus",
+          "type": "string"
+        },
+        "to_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "To Bus",
+          "type": "string"
+        },
+        "length_km": {
+          "exclusiveMinimum": 0,
+          "title": "Length Km",
+          "type": "number"
+        },
+        "r_ohm_per_km": {
+          "minimum": 0,
+          "title": "R Ohm Per Km",
+          "type": "number"
+        },
+        "x_ohm_per_km": {
+          "minimum": 0,
+          "title": "X Ohm Per Km",
+          "type": "number"
+        },
+        "c_nf_per_km": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "C Nf Per Km",
+          "type": "number"
+        },
+        "max_i_ka": {
+          "exclusiveMinimum": 0,
+          "title": "Max I Ka",
+          "type": "number"
+        },
+        "parallel": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Parallel",
+          "type": "integer"
+        },
+        "r0_ohm_per_km": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "R0 Ohm Per Km"
+        },
+        "x0_ohm_per_km": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X0 Ohm Per Km"
+        },
+        "c0_nf_per_km": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "C0 Nf Per Km"
+        },
+        "endtemp_degree": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Conductor end temperature for IEC 60909 min-case",
+          "title": "Endtemp Degree"
+        },
+        "layout": {
+          "$ref": "#/$defs/EdgeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "from_bus",
+        "to_bus",
+        "length_km",
+        "r_ohm_per_km",
+        "x_ohm_per_km",
+        "max_i_ka"
+      ],
+      "title": "Line",
+      "type": "object"
+    },
+    "Load": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "p_mw": {
+          "title": "P Mw",
+          "type": "number"
+        },
+        "q_mvar": {
+          "default": 0.0,
+          "title": "Q Mvar",
+          "type": "number"
+        },
+        "scaling": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Scaling",
+          "type": "number"
+        },
+        "kind": {
+          "default": "general",
+          "enum": [
+            "general",
+            "motor",
+            "lighting",
+            "hvac",
+            "industrial"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "p_mw"
+      ],
+      "title": "Load",
+      "type": "object"
+    },
+    "NodeLayout": {
+      "additionalProperties": false,
+      "description": "Canvas placement of a symbol (diagram units, y grows downward).",
+      "properties": {
+        "x": {
+          "default": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "default": 0.0,
+          "title": "Y",
+          "type": "number"
+        },
+        "rotation": {
+          "default": 0,
+          "enum": [
+            0,
+            90,
+            180,
+            270
+          ],
+          "title": "Rotation",
+          "type": "integer"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        }
+      },
+      "title": "NodeLayout",
+      "type": "object"
+    },
+    "PackRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "default": "pack-iec-global",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "default": "1.0.0",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "title": "PackRef",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "ShortCircuitBusResult": {
+      "additionalProperties": false,
+      "properties": {
+        "ikss_ka": {
+          "title": "Ikss Ka",
+          "type": "number"
+        },
+        "ip_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ip Ka"
+        },
+        "ith_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ith Ka"
+        },
+        "skss_mw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Skss Mw"
+        }
+      },
+      "required": [
+        "ikss_ka"
+      ],
+      "title": "ShortCircuitBusResult",
+      "type": "object"
+    },
+    "Shunt": {
+      "additionalProperties": false,
+      "description": "Capacitor / reactor bank. q_mvar > 0 = reactor (absorbs), < 0 = capacitor.",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "q_mvar": {
+          "title": "Q Mvar",
+          "type": "number"
+        },
+        "p_mw": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "P Mw",
+          "type": "number"
+        },
+        "vn_kv": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vn Kv"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "q_mvar"
+      ],
+      "title": "Shunt",
+      "type": "object"
+    },
+    "StaticGenerator": {
+      "additionalProperties": false,
+      "description": "Inverter-based / PQ generation: solar PV, wind, fuel cell.",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "kind": {
+          "default": "pv",
+          "enum": [
+            "pv",
+            "wind",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "p_mw": {
+          "minimum": 0,
+          "title": "P Mw",
+          "type": "number"
+        },
+        "q_mvar": {
+          "default": 0.0,
+          "title": "Q Mvar",
+          "type": "number"
+        },
+        "sn_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sn Mva"
+        },
+        "k_sc": {
+          "default": 1.2,
+          "description": "IEC 60909 ratio of short-circuit to rated current",
+          "exclusiveMinimum": 0,
+          "title": "K Sc",
+          "type": "number"
+        },
+        "scaling": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Scaling",
+          "type": "number"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "p_mw"
+      ],
+      "title": "StaticGenerator",
+      "type": "object"
+    },
+    "Storage": {
+      "additionalProperties": false,
+      "description": "Battery energy storage (BESS). p_mw > 0 = charging (load convention).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "p_mw": {
+          "default": 0.0,
+          "title": "P Mw",
+          "type": "number"
+        },
+        "max_e_mwh": {
+          "exclusiveMinimum": 0,
+          "title": "Max E Mwh",
+          "type": "number"
+        },
+        "soc_percent": {
+          "default": 50.0,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Soc Percent",
+          "type": "number"
+        },
+        "sn_mva": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sn Mva"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "max_e_mwh"
+      ],
+      "title": "Storage",
+      "type": "object"
+    },
+    "StudyResults": {
+      "additionalProperties": false,
+      "properties": {
+        "study": {
+          "enum": [
+            "load_flow",
+            "short_circuit"
+          ],
+          "title": "Study",
+          "type": "string"
+        },
+        "converged": {
+          "title": "Converged",
+          "type": "boolean"
+        },
+        "solver": {
+          "title": "Solver",
+          "type": "string"
+        },
+        "solver_version": {
+          "title": "Solver Version",
+          "type": "string"
+        },
+        "pack_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pack Id"
+        },
+        "pack_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pack Version"
+        },
+        "elapsed_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Elapsed Ms"
+        },
+        "fault": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fault"
+        },
+        "case": {
+          "anyOf": [
+            {
+              "enum": [
+                "max",
+                "min"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Case"
+        },
+        "buses": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BusResult"
+          },
+          "title": "Buses",
+          "type": "object"
+        },
+        "lines": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BranchResult"
+          },
+          "title": "Lines",
+          "type": "object"
+        },
+        "transformers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BranchResult"
+          },
+          "title": "Transformers",
+          "type": "object"
+        },
+        "short_circuit": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ShortCircuitBusResult"
+          },
+          "title": "Short Circuit",
+          "type": "object"
+        },
+        "violations": {
+          "items": {
+            "$ref": "#/$defs/Violation"
+          },
+          "title": "Violations",
+          "type": "array"
+        },
+        "messages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Messages",
+          "type": "array"
+        }
+      },
+      "required": [
+        "study",
+        "converged",
+        "solver",
+        "solver_version"
+      ],
+      "title": "StudyResults",
+      "type": "object"
+    },
+    "Switch": {
+      "additionalProperties": false,
+      "description": "Breaker / disconnector at ``bus``, on the terminal of ``element``.\n\n``element_type == \"bus\"`` makes it a bus-coupler between ``bus`` and the bus\n``element``. Ratings feed the breaker-duty check (Icu >= Ik'', Icm >= ip).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "kind": {
+          "default": "CB",
+          "enum": [
+            "CB",
+            "LBS",
+            "DS"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "element_type": {
+          "enum": [
+            "line",
+            "transformer",
+            "bus"
+          ],
+          "title": "Element Type",
+          "type": "string"
+        },
+        "element": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Element",
+          "type": "string"
+        },
+        "closed": {
+          "default": true,
+          "title": "Closed",
+          "type": "boolean"
+        },
+        "rated_breaking_ka": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Icu / Isc",
+          "title": "Rated Breaking Ka"
+        },
+        "rated_making_ka": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Icm (peak)",
+          "title": "Rated Making Ka"
+        },
+        "rated_current_a": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rated Current A"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "element_type",
+        "element"
+      ],
+      "title": "Switch",
+      "type": "object"
+    },
+    "Transformer2W": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "in_service": {
+          "default": true,
+          "title": "In Service",
+          "type": "boolean"
+        },
+        "catalog_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Equipment id in the active Standards Pack catalog",
+          "title": "Catalog Ref"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "hv_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Hv Bus",
+          "type": "string"
+        },
+        "lv_bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Lv Bus",
+          "type": "string"
+        },
+        "sn_mva": {
+          "exclusiveMinimum": 0,
+          "title": "Sn Mva",
+          "type": "number"
+        },
+        "vn_hv_kv": {
+          "exclusiveMinimum": 0,
+          "title": "Vn Hv Kv",
+          "type": "number"
+        },
+        "vn_lv_kv": {
+          "exclusiveMinimum": 0,
+          "title": "Vn Lv Kv",
+          "type": "number"
+        },
+        "vk_percent": {
+          "exclusiveMinimum": 0,
+          "title": "Vk Percent",
+          "type": "number"
+        },
+        "vkr_percent": {
+          "minimum": 0,
+          "title": "Vkr Percent",
+          "type": "number"
+        },
+        "pfe_kw": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Pfe Kw",
+          "type": "number"
+        },
+        "i0_percent": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "I0 Percent",
+          "type": "number"
+        },
+        "vector_group": {
+          "default": "Dyn11",
+          "title": "Vector Group",
+          "type": "string"
+        },
+        "shift_degree": {
+          "default": 330.0,
+          "description": "Phase shift HV->LV in degrees (Dyn11 = 330)",
+          "title": "Shift Degree",
+          "type": "number"
+        },
+        "vk0_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vk0 Percent"
+        },
+        "vkr0_percent": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vkr0 Percent"
+        },
+        "tap_side": {
+          "anyOf": [
+            {
+              "enum": [
+                "hv",
+                "lv"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "hv",
+          "title": "Tap Side"
+        },
+        "tap_neutral": {
+          "default": 0,
+          "title": "Tap Neutral",
+          "type": "integer"
+        },
+        "tap_min": {
+          "default": 0,
+          "title": "Tap Min",
+          "type": "integer"
+        },
+        "tap_max": {
+          "default": 0,
+          "title": "Tap Max",
+          "type": "integer"
+        },
+        "tap_pos": {
+          "default": 0,
+          "title": "Tap Pos",
+          "type": "integer"
+        },
+        "tap_step_percent": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Tap Step Percent",
+          "type": "number"
+        },
+        "parallel": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Parallel",
+          "type": "integer"
+        },
+        "layout": {
+          "$ref": "#/$defs/NodeLayout"
+        }
+      },
+      "required": [
+        "id",
+        "hv_bus",
+        "lv_bus",
+        "sn_mva",
+        "vn_hv_kv",
+        "vn_lv_kv",
+        "vk_percent",
+        "vkr_percent"
+      ],
+      "title": "Transformer2W",
+      "type": "object"
+    },
+    "Violation": {
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "description": "Dotted rules.yaml path, e.g. load_flow.bus_voltage_pu",
+          "title": "Rule",
+          "type": "string"
+        },
+        "element": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Element",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "warning",
+            "critical"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "limit": {
+          "title": "Limit",
+          "type": "number"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "element",
+        "severity",
+        "value",
+        "limit",
+        "message"
+      ],
+      "title": "Violation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "frequency_hz": {
+      "default": 50,
+      "enum": [
+        50,
+        60
+      ],
+      "title": "Frequency Hz",
+      "type": "integer"
+    },
+    "sn_mva": {
+      "default": 1.0,
+      "description": "System base power for p.u.",
+      "exclusiveMinimum": 0,
+      "title": "Sn Mva",
+      "type": "number"
+    },
+    "standards_pack": {
+      "$ref": "#/$defs/PackRef"
+    },
+    "buses": {
+      "items": {
+        "$ref": "#/$defs/Bus"
+      },
+      "title": "Buses",
+      "type": "array"
+    },
+    "external_grids": {
+      "items": {
+        "$ref": "#/$defs/ExternalGrid"
+      },
+      "title": "External Grids",
+      "type": "array"
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/$defs/Line"
+      },
+      "title": "Lines",
+      "type": "array"
+    },
+    "transformers": {
+      "items": {
+        "$ref": "#/$defs/Transformer2W"
+      },
+      "title": "Transformers",
+      "type": "array"
+    },
+    "loads": {
+      "items": {
+        "$ref": "#/$defs/Load"
+      },
+      "title": "Loads",
+      "type": "array"
+    },
+    "static_generators": {
+      "items": {
+        "$ref": "#/$defs/StaticGenerator"
+      },
+      "title": "Static Generators",
+      "type": "array"
+    },
+    "generators": {
+      "items": {
+        "$ref": "#/$defs/Generator"
+      },
+      "title": "Generators",
+      "type": "array"
+    },
+    "storages": {
+      "items": {
+        "$ref": "#/$defs/Storage"
+      },
+      "title": "Storages",
+      "type": "array"
+    },
+    "shunts": {
+      "items": {
+        "$ref": "#/$defs/Shunt"
+      },
+      "title": "Shunts",
+      "type": "array"
+    },
+    "switches": {
+      "items": {
+        "$ref": "#/$defs/Switch"
+      },
+      "title": "Switches",
+      "type": "array"
+    },
+    "results": {
+      "additionalProperties": {
+        "$ref": "#/$defs/StudyResults"
+      },
+      "description": "Last results per study name",
+      "title": "Results",
+      "type": "object"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "VoltGrid v1.0",
+  "type": "object",
+  "$id": "https://voltengine.dev/schemas/voltgrid.v1.schema.json"
+}
