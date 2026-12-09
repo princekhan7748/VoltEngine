@@ -2,7 +2,7 @@
 
 > **Purpose:** let any AI agent (Claude, Codex/ChatGPT, Gemini, Copilot…) pick up the build exactly where the last one stopped.
 > **Rule for whoever works here:** update the *Status board* and *Log* sections before you stop, every time. Keep entries short and dated (Asia/Dhaka, UTC+6).
-> **Last updated:** 2026-12-09 (session 2, Claude Opus 5.5)
+> **Last updated:** 2026-12-09, end of session 2 (Claude Opus 5.5). HEAD = `a0bf8b4` + this file.
 
 ---
 
@@ -70,25 +70,42 @@ The full scope and acceptance criteria for each unit is in `docs/handoff/unit-br
 
 ## 6. Status board  ← UPDATE THIS
 
-| Unit | State | Evidence / next action |
+Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-12-09).
+
+| Unit | State | Evidence |
 |---|---|---|
-| Foundation | ✅ committed `6db7467` | VoltGrid schema, example grid, docs |
-| A. Core | 🟡 code written, **tests missing**, uncommitted | Smoke test 2026-12-09: example LF converges (bus-04kv 1.0149 pu), SC runs (bus-11kv 13.13 kA, bus-04kv 27.01 kA), all 4 benchmarks converge. **Missing:** test_parity, test_short_circuit, test_load_flow, test_rules, test_api. Note: 11 kV Ik'' 13.13 kA < 14.43 hand calc — verify c-factor / ext grid params in the SC test. |
-| B. Packs | 🟡 written, uncommitted | `test_packs.py` 7 passed. Still to verify: `volt-pack validate` on all 3 packs, `volt-pack lock`, figure sanity. |
-| C. Web | 🔴 uncommitted, failing | `tsc --noEmit` errors: `src/diagram.tsx:211-212` implicit any; `flow.test.ts` needs `@types/node`. vitest: 1 failed / 4 passed. Not yet checked: `npm run build`, dev-server render. |
+| Foundation | ✅ `6db7467` | VoltGrid schema, example grid, docs |
+| A. Core | ✅ `9399189`, `91263af` | `pytest core` → **19 passed**. Parity ieee9/14/30/33bw: Δ = 0 (exact). Example SC: bus-11kv 13.131, bus-04kv 27.013, bus-mcc 18.963 kA. API: `pack_id` in study body loads that pack's rules; `GET /packs`. |
+| B. Packs | ✅ `7196081` | `volt-pack validate` exit 0 for all 3 packs; `volt-pack lock` leaves `registry.json` unchanged (hashes stable). Catalog spot-check OK (Cu 95 mm² 0.248 Ω/km @90 °C; Icm/Icu = 2.1). |
+| C. Web | ✅ `a0bf8b4` | `npm run lint` ok, `npm test` 8 passed, `npm run build` ok. **Browser-verified** with API: canvas draws the example; LF badges 1.00/1.01/1.01 p.u., TR-1 60 %, cbl-mcc 39 %; SC badges 13.1/27.0/19.0 kA. |
+
+### Engineering decisions / gotchas (don't re-litigate)
+- **SC hand-calc:** at the infeed bus Ik'' = S''kQ / (√3·Un) — the c-factor cancels because Z_Q = c·Un²/S''kQ, and R/X only splits |Z_Q|. 250 MVA @ 11 kV → **13.122 kA**. The 14.434 kA (1.1·S/(√3·Un)) in Brief 8 was wrong; the test now asserts 13.122 ± 1e-3.
+- pandapower 3: use keyword args for every `create_*`; `tap_changer_type="Ratio"` when taps exist; bus coords live in `net.bus["geo"]`.
+- React Flow: `@xyflow/react/dist/style.css` must be imported, and `dimensions`/`select` node changes must NOT clear results (only ended drags and real edits do).
+- First load flow after API start takes ~2.5 s (pandapower import); later runs are fast.
+
+### Known gaps / tech debt
+- `pack-iec-global` 33 kV cables copy the 11 kV X/C values — replace with real 33 kV data (`data_quality` is "typical").
+- `pack-ansi-us` declares ANSI_C37, but the solver only computes IEC 60909 (recorded as a limitation in the pack).
+- BNBC rules are marked "verify" — owner should confirm the clauses.
+- Rule checks never fire on the example (it is healthy); there is no UI test yet that shows a violation end-to-end.
+- Untracked and not ours: `.commandcode/` (another tool's folder) and an empty root `package-lock.json` — left alone; ask the owner before deleting.
+- No GitHub remote yet; nothing pushed.
 
 ## 7. Next steps (in order)
 
-1. Unit A: delegate the missing tests (+ any fixes they reveal) to ChatGPT; review; commit `core: solver bridge, studies, rules, API + tests`.
-2. Unit B: run `volt-pack validate` ×3 and `lock`; spot-check catalog values; commit `standards: three packs + loader/CLI`.
-3. Unit C: delegate type/test fixes to Copilot; verify build + dev render in the browser pane; commit `web: SLD editor`.
-4. Integration: run API + web together, run load flow / SC from the UI on the example.
-5. Then milestone 3 from the roadmap (BOM/rates export, compliance report via the pack's `templates/compliance_report.html.j2`, Tauri shell, AI copilot/MCP).
+1. Ask the owner whether to create a GitHub repo and push (then issues get assigned to `princekhan7748`).
+2. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a Playwright/vitest check that the Problems tab lists it.
+3. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; Tauri v2 shell; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
+4. Fix the 33 kV cable data in pack-iec-global.
 
 ## 8. Log  ← APPEND HERE (newest last)
 
 - **2026-12-08 18:18–18:37 (session 1, `71709eb2`)** Downloaded the 28 Drive docs → `docs/`. Scaffolded repo, VoltGrid v1.0 schema, example grid; commit `6db7467`. Antigravity MCP unusable (no `agy`). Dispatched units A (ChatGPT), B (ChatGPT), C (Copilot) in parallel. Unit A first pass rejected (transformer args positional/wrong, fake zero-seq defaults, shunt sign, no tests) → re-sent as Brief 8. Session hit the 5-hour usage limit at 18:37; delegates kept writing files until ~00:40 (Dec 9 local) but never reported back.
 - **2026-12-09 (session 2)** Audited leftovers (see status board). Wrote this HANDOFF.md and `docs/handoff/unit-briefs.md`. Resuming units A–C.
+- **2026-12-09 (Unit A)** Added parity, short-circuit, load-flow, rule and API tests. Full core suite: 18 passed. No solver physics changes; `/validate` accepts omitted `buses` because model defaults are valid, so API test uses `{"grid": {}}` as invalid input and route handling was tightened to require explicit buses.
+- **2026-12-09 (review, Claude)** ChatGPT's claim that R/X explains 13.13 kA was wrong (see decisions); fixed the SC test. Committed A `9399189`, B `7196081`. Browser test of the web found a blank canvas (missing React Flow CSS) and lost results (dimension changes cleared them), and no pack was sent → Copilot fixed web, ChatGPT added `pack_id` + `GET /packs`. Re-verified in browser; committed `91263af`, `a0bf8b4`. Milestone 1–2 foundation complete.
 
 ## 9. How to resume (for a new agent)
 
