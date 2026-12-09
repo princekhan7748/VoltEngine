@@ -22,14 +22,14 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 2. **Coding routing:** Antigravity first (`ask_antigravity`, gemini-4-hydrogen for everyday code). It failed in session 1 ("agy not found") but **works again as of 2026-12-09** (ping OK). Fallbacks that built the current code: **ChatGPT (`ask_chatgpt`, Codex)** for Python/core, **Copilot (`ask_copilot`)** for the web app. Kimi/Mistral are manual relays only.
 3. **The lead (not the delegate) commits.** Delegates are told "Do NOT git commit". Review every delegated diff and run the tests before committing.
 4. **VoltGrid v1.0 is FROZEN**: `core/src/voltengine/cgm/models.py` + `standards/schemas/voltgrid.v1.schema.json`. Don't rename/remove fields; minimal bug fixes only, and list them in the commit message.
-5. GitHub issues taken → assign `princekhan7748`. (No GitHub remote exists yet for this repo.)
+5. GitHub issues taken → assign `princekhan7748` (`gh issue edit <n> --add-assignee princekhan7748`).
 6. Never send secrets to free models (OpenCode / OmniRoute free providers).
 
 ## 3. Environment
 
 | Thing | Value |
 |---|---|
-| Repo | `C:\Users\rashe\Documents\voltengine` (git, branch `main`, **no remote yet**) |
+| Repo | `C:\Users\rashe\Documents\voltengine` (git, branch `main`) → **private** GitHub https://github.com/princekhan7748/voltengine (`origin`) |
 | Python | repo-root `.venv` (Python 3.12.10), core installed editable (`pip install -e core[dev]`), pandapower 3.5.6, pydantic 2, fastapi, httpx, pytest |
 | Core tests | `.venv\Scripts\python -m pytest core -q -p no:cacheprovider` (the `-p no:cacheprovider` avoids a WinError 5 on `core/.pytest_cache`) |
 | Pack CLI | `.venv\Scripts\volt-pack validate standards\packs\<id>` · `volt-pack lock` · `volt-pack list` |
@@ -91,14 +91,12 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - BNBC rules are marked "verify" — owner should confirm the clauses.
 - Rule checks never fire on the example (it is healthy); there is no UI test yet that shows a violation end-to-end.
 - Untracked and not ours: `.commandcode/` (another tool's folder) and an empty root `package-lock.json` — left alone; ask the owner before deleting.
-- No GitHub remote yet; nothing pushed.
 
 ## 7. Next steps (in order)
 
-1. Ask the owner whether to create a GitHub repo and push (then issues get assigned to `princekhan7748`).
-2. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a Playwright/vitest check that the Problems tab lists it.
-3. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; Tauri v2 shell; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
-4. Fix the 33 kV cable data in pack-iec-global.
+1. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a Playwright/vitest check that the Problems tab lists it.
+2. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; Tauri v2 shell; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
+3. Fix the 33 kV cable data in pack-iec-global.
 
 ## 8. Log  ← APPEND HERE (newest last)
 
@@ -106,6 +104,7 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - **2026-12-09 (session 2)** Audited leftovers (see status board). Wrote this HANDOFF.md and `docs/handoff/unit-briefs.md`. Resuming units A–C.
 - **2026-12-09 (Unit A)** Added parity, short-circuit, load-flow, rule and API tests. Full core suite: 18 passed. No solver physics changes; `/validate` accepts omitted `buses` because model defaults are valid, so API test uses `{"grid": {}}` as invalid input and route handling was tightened to require explicit buses.
 - **2026-12-09 (review, Claude)** ChatGPT's claim that R/X explains 13.13 kA was wrong (see decisions); fixed the SC test. Committed A `9399189`, B `7196081`. Browser test of the web found a blank canvas (missing React Flow CSS) and lost results (dimension changes cleared them), and no pack was sent → Copilot fixed web, ChatGPT added `pack_id` + `GET /packs`. Re-verified in browser; committed `91263af`, `a0bf8b4`. Milestone 1–2 foundation complete.
+- **2026-12-09** Created private repo https://github.com/princekhan7748/voltengine and pushed `main`.
 
 ## 9. How to resume (for a new agent)
 
