@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/pack.volt.schema.json",
+  "id": "pack-bd-bnbc",
+  "name": "Bangladesh BNBC 2020",
+  "version": "1.0.0",
+  "extends": "pack-iec-global@1.0.0",
+  "maintainers": [
+    "VoltEngine Core Team"
+  ],
+  "license": "Apache-2.0",
+  "engine_compat": ">=1.0.0 <2.0.0",
+  "grid_defaults": {
+    "default_currency": "BDT",
+    "supported_currencies": [
+      "BDT"
+    ]
+  },
+  "entry_points": {
+    "rules": "rules.yaml",
+    "catalog": [
+      "catalog/overrides.json"
+    ],
+    "rates": {
+      "BDT": "rates/bdt.json"
+    },
+    "locales": {
+      "bn": "locales/bn.json"
+    },
+    "templates": {}
+  }
+}

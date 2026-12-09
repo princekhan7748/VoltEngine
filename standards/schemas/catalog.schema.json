@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "name",
+              "r_ohm_per_km",
+              "x_ohm_per_km",
+              "c_nf_per_km",
+              "max_i_ka",
+              "data_quality"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "data_quality": {
+                "enum": [
+                  "typical",
+                  "datasheet"
+                ]
+              },
+              "standard": {
+                "type": "string"
+              },
+              "conductor": {
+                "type": "string"
+              },
+              "insulation": {
+                "type": "string"
+              },
+              "size_mm2": {
+                "type": "number"
+              },
+              "size_awg_kcmil": {
+                "type": "string"
+              },
+              "cores": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "r_ohm_per_km": {
+                "type": "number",
+                "minimum": 0
+              },
+              "x_ohm_per_km": {
+                "type": "number",
+                "minimum": 0
+              },
+              "c_nf_per_km": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max_i_ka": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "rated_kv": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "installation_basis": {
+                "type": "string"
+              },
+              "r0_ohm_per_km": {
+                "type": "number"
+              },
+              "x0_ohm_per_km": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "name",
+              "sn_mva",
+              "vn_hv_kv",
+              "vn_lv_kv",
+              "vk_percent",
+              "vkr_percent",
+              "pfe_kw",
+              "i0_percent",
+              "vector_group",
+              "data_quality"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "data_quality": {
+                "enum": [
+                  "typical",
+                  "datasheet"
+                ]
+              },
+              "sn_mva": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "vn_hv_kv": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "vn_lv_kv": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "vk_percent": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "vkr_percent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "pfe_kw": {
+                "type": "number",
+                "minimum": 0
+              },
+              "i0_percent": {
+                "type": "number",
+                "minimum": 0
+              },
+              "vector_group": {
+                "type": "string"
+              },
+              "shift_degree": {
+                "type": "number"
+              },
+              "tap_range": {
+                "type": "object"
+              }
+            },
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "name",
+              "rated_current_a",
+              "data_quality"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "data_quality": {
+                "enum": [
+                  "typical",
+                  "datasheet"
+                ]
+              },
+              "rated_current_a": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "rated_breaking_ka": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "rated_making_ka": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "standard": {
+                "type": "string"
+              },
+              "voltage_kv": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "id",
+              "name",
+              "rated_power_kw",
+              "data_quality"
+            ],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "data_quality": {
+                "enum": [
+                  "typical",
+                  "datasheet"
+                ]
+              },
+              "rated_power_kw": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "rated_voltage_v": {
+                "type": "number"
+              },
+              "efficiency_percent": {
+                "type": "number"
+              },
+              "standard": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "standard",
+        "curves"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "items": {
+          "type": "object"
+        },
+        "standard": {
+          "type": "string"
+        },
+        "curves": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "k",
+              "alpha"
+            ],
+            "properties": {
+              "k": {
+                "type": "number"
+              },
+              "alpha": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  ]
+}

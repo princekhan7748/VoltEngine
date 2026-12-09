@@ -1,0 +1,167 @@
+[
+  {
+    "type": "breaker",
+    "id": "cb-mccb-100",
+    "name": "100 A MCCB, 36 kA",
+    "rated_current_a": 100,
+    "rated_breaking_ka": 36,
+    "rated_making_ka": 75.6,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-mccb-160",
+    "name": "160 A MCCB, 36 kA",
+    "rated_current_a": 160,
+    "rated_breaking_ka": 36,
+    "rated_making_ka": 75.6,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-mccb-250",
+    "name": "250 A MCCB, 36 kA",
+    "rated_current_a": 250,
+    "rated_breaking_ka": 36,
+    "rated_making_ka": 75.6,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-mccb-400",
+    "name": "400 A MCCB, 36 kA",
+    "rated_current_a": 400,
+    "rated_breaking_ka": 36,
+    "rated_making_ka": 75.6,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-mccb-630",
+    "name": "630 A MCCB, 36 kA",
+    "rated_current_a": 630,
+    "rated_breaking_ka": 36,
+    "rated_making_ka": 75.6,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-800",
+    "name": "800 A ACB, 50 kA",
+    "rated_current_a": 800,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-1000",
+    "name": "1000 A ACB, 50 kA",
+    "rated_current_a": 1000,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-1250",
+    "name": "1250 A ACB, 50 kA",
+    "rated_current_a": 1250,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-1600",
+    "name": "1600 A ACB, 50 kA",
+    "rated_current_a": 1600,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-2000",
+    "name": "2000 A ACB, 50 kA",
+    "rated_current_a": 2000,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-2500",
+    "name": "2500 A ACB, 50 kA",
+    "rated_current_a": 2500,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-3200",
+    "name": "3200 A ACB, 50 kA",
+    "rated_current_a": 3200,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-acb-4000",
+    "name": "4000 A ACB, 50 kA",
+    "rated_current_a": 4000,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105.0,
+    "voltage_kv": 0.415,
+    "standard": "IEC_60947-2",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-vcb-11kv-630",
+    "name": "11 kV VCB 630 A, 25 kA",
+    "rated_current_a": 630,
+    "rated_breaking_ka": 25,
+    "rated_making_ka": 52.5,
+    "voltage_kv": 11,
+    "standard": "IEC_62271-100",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-vcb-11kv-1250",
+    "name": "11 kV VCB 1250 A, 25 kA",
+    "rated_current_a": 1250,
+    "rated_breaking_ka": 25,
+    "rated_making_ka": 52.5,
+    "voltage_kv": 11,
+    "standard": "IEC_62271-100",
+    "data_quality": "typical"
+  }
+]

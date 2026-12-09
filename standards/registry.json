@@ -1,0 +1,21 @@
+{
+  "registry_version": "1.0",
+  "updated_at": "2026-12-08T00:00:00Z",
+  "packs": {
+    "pack-ansi-us": {
+      "version": "1.0.0",
+      "path": "packs/pack-ansi-us",
+      "sha256": "c3fb9ba5242d1a41513cfab69fb3bfbd05fc08c5751c1bee6fc96239b1bd305b"
+    },
+    "pack-bd-bnbc": {
+      "version": "1.0.0",
+      "path": "packs/pack-bd-bnbc",
+      "sha256": "22691ddbeb69f251e009f9cbaadec13342b1a5c5ea60246ad877075abefba126"
+    },
+    "pack-iec-global": {
+      "version": "1.0.0",
+      "path": "packs/pack-iec-global",
+      "sha256": "a238e59cfb4e626de77feffe1933587deaa0ca860072a2e5576f9b76e58306ae"
+    }
+  }
+}

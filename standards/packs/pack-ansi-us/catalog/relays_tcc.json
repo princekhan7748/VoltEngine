@@ -1,0 +1,17 @@
+{
+  "standard": "IEEE_C37_112",
+  "curves": {
+    "moderately_inverse": {
+      "k": 0.0515,
+      "alpha": 0.02
+    },
+    "very_inverse": {
+      "k": 19.61,
+      "alpha": 2
+    },
+    "extremely_inverse": {
+      "k": 28.2,
+      "alpha": 2
+    }
+  }
+}

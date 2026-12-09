@@ -1,0 +1,101 @@
+[
+  {
+    "type": "breaker",
+    "id": "cb-ansi-100",
+    "name": "100 A UL/ANSI breaker",
+    "rated_current_a": 100,
+    "rated_breaking_ka": 25,
+    "rated_making_ka": 52.5,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-225",
+    "name": "225 A UL/ANSI breaker",
+    "rated_current_a": 225,
+    "rated_breaking_ka": 25,
+    "rated_making_ka": 52.5,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-400",
+    "name": "400 A UL/ANSI breaker",
+    "rated_current_a": 400,
+    "rated_breaking_ka": 25,
+    "rated_making_ka": 52.5,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-600",
+    "name": "600 A UL/ANSI breaker",
+    "rated_current_a": 600,
+    "rated_breaking_ka": 25,
+    "rated_making_ka": 52.5,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-800",
+    "name": "800 A UL/ANSI breaker",
+    "rated_current_a": 800,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-1200",
+    "name": "1200 A UL/ANSI breaker",
+    "rated_current_a": 1200,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-2000",
+    "name": "2000 A UL/ANSI breaker",
+    "rated_current_a": 2000,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-3000",
+    "name": "3000 A UL/ANSI breaker",
+    "rated_current_a": 3000,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  },
+  {
+    "type": "breaker",
+    "id": "cb-ansi-4000",
+    "name": "4000 A UL/ANSI breaker",
+    "rated_current_a": 4000,
+    "rated_breaking_ka": 50,
+    "rated_making_ka": 105,
+    "voltage_kv": 0.48,
+    "standard": "UL_489",
+    "data_quality": "typical"
+  }
+]

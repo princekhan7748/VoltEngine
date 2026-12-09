@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "currency",
+    "effective_date",
+    "items"
+  ],
+  "properties": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3
+    },
+    "effective_date": {
+      "type": "string"
+    },
+    "items": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "unit",
+          "material_cost",
+          "installation_cost",
+          "source_note"
+        ],
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "material_cost": {
+            "type": "number",
+            "minimum": 0
+          },
+          "installation_cost": {
+            "type": "number",
+            "minimum": 0
+          },
+          "source_note": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

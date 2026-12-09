@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "pack.volt.schema.json",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "extends",
+    "maintainers",
+    "license",
+    "engine_compat",
+    "grid_defaults",
+    "entry_points"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "extends": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "maintainers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "license": {
+      "type": "string"
+    },
+    "engine_compat": {
+      "type": "string"
+    },
+    "grid_defaults": {
+      "type": "object",
+      "required": [
+        "default_currency",
+        "supported_currencies"
+      ],
+      "properties": {
+        "frequency_hz": {
+          "enum": [
+            50,
+            60
+          ]
+        },
+        "default_currency": {
+          "type": "string"
+        },
+        "supported_currencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "nominal_voltages_kv": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "entry_points": {
+      "type": "object",
+      "required": [
+        "rules",
+        "catalog",
+        "rates",
+        "templates",
+        "locales"
+      ],
+      "properties": {
+        "rules": {
+          "type": "string"
+        },
+        "catalog": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rates": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "templates": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "locales": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "rag_corpus": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

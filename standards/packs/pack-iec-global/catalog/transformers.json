@@ -1,0 +1,322 @@
+[
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-250",
+    "name": "250 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.25,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 4,
+    "vkr_percent": 1.35,
+    "pfe_kw": 1.03,
+    "i0_percent": 1.5,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-315",
+    "name": "315 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.315,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 4,
+    "vkr_percent": 1.3,
+    "pfe_kw": 1.08,
+    "i0_percent": 1.5,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-400",
+    "name": "400 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.4,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 4,
+    "vkr_percent": 1.25,
+    "pfe_kw": 1.16,
+    "i0_percent": 1.5,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-500",
+    "name": "500 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.5,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 4,
+    "vkr_percent": 1.2,
+    "pfe_kw": 1.25,
+    "i0_percent": 1.5,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-630",
+    "name": "630 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.63,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 4,
+    "vkr_percent": 1.15,
+    "pfe_kw": 1.37,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-800",
+    "name": "800 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 0.8,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 6,
+    "vkr_percent": 1.05,
+    "pfe_kw": 1.52,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-1000",
+    "name": "1000 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 1.0,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 6,
+    "vkr_percent": 1.05,
+    "pfe_kw": 1.7,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-1250",
+    "name": "1250 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 1.25,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 6,
+    "vkr_percent": 1.05,
+    "pfe_kw": 1.93,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-1600",
+    "name": "1600 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 1.6,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 6,
+    "vkr_percent": 1.05,
+    "pfe_kw": 2.24,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-2000",
+    "name": "2000 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 2.0,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 6,
+    "vkr_percent": 1.05,
+    "pfe_kw": 2.6,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-11-0415-2500",
+    "name": "2500 kVA 11/0.415 kV oil transformer",
+    "sn_mva": 2.5,
+    "vn_hv_kv": 11,
+    "vn_lv_kv": 0.415,
+    "vk_percent": 6,
+    "vkr_percent": 1.05,
+    "pfe_kw": 3.05,
+    "i0_percent": 0.8,
+    "vector_group": "Dyn11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -5,
+      "max_percent": 5,
+      "step_percent": 2.5
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-5000",
+    "name": "5 MVA 33/11 kV transformer",
+    "sn_mva": 5.0,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 10.0,
+    "vkr_percent": 0.65,
+    "pfe_kw": 5.25,
+    "i0_percent": 0.3,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-7500",
+    "name": "7 MVA 33/11 kV transformer",
+    "sn_mva": 7.5,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 10.0,
+    "vkr_percent": 0.65,
+    "pfe_kw": 6.38,
+    "i0_percent": 0.3,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-10000",
+    "name": "10 MVA 33/11 kV transformer",
+    "sn_mva": 10.0,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 12.5,
+    "vkr_percent": 0.65,
+    "pfe_kw": 7.5,
+    "i0_percent": 0.3,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-15000",
+    "name": "15 MVA 33/11 kV transformer",
+    "sn_mva": 15.0,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 12.5,
+    "vkr_percent": 0.65,
+    "pfe_kw": 9.75,
+    "i0_percent": 0.3,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  },
+  {
+    "type": "transformer",
+    "id": "tx-iec-33-11-20000",
+    "name": "20 MVA 33/11 kV transformer",
+    "sn_mva": 20.0,
+    "vn_hv_kv": 33,
+    "vn_lv_kv": 11,
+    "vk_percent": 12.5,
+    "vkr_percent": 0.65,
+    "pfe_kw": 12.0,
+    "i0_percent": 0.3,
+    "vector_group": "YNd11",
+    "shift_degree": 330,
+    "tap_range": {
+      "min_percent": -10,
+      "max_percent": 10,
+      "step_percent": 1.25
+    },
+    "data_quality": "typical"
+  }
+]

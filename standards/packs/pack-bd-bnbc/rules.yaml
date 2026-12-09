@@ -1,0 +1,13 @@
+schema_version: "1.0"
+pack_id: "pack-bd-bnbc"
+load_flow:
+  voltage_drop_percent:
+    total_from_transformer_max: 4.0
+    reference: "BNBC 2020 electrical provisions: verify applicable clause, supply category, and adopted interpretation before compliance use."
+conditional_triggers:
+  - id: "substation_review_above_50kw"
+    description: "Review transformer/substation sizing and approvals for loads above 50 kW"
+    condition: "total_load_kw > 50"
+    check: "substation_review_required == true"
+    severity: "warning"
+    reference: "BNBC_2020; verify applicable authority requirements"

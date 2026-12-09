@@ -1,0 +1,58 @@
+schema_version: "1.0"
+pack_id: "pack-iec-global"
+
+load_flow:
+  bus_voltage_pu:
+    normal_min: 0.95
+    normal_max: 1.05
+    warning_min: 0.93
+    warning_max: 1.07
+    contingency_n1_min: 0.90
+    contingency_n1_max: 1.10
+  voltage_drop_percent:
+    lv_lighting_max: 3.0
+    lv_power_feeder_max: 5.0
+    total_from_transformer_max: 5.0
+  thermal_loading_percent:
+    cable_warning: 80.0
+    cable_critical: 100.0
+    transformer_warning: 80.0
+    transformer_critical: 100.0
+  power_factor:
+    min_lagging: 0.90
+    target_corrected: 0.95
+
+short_circuit:
+  standard: "IEC_60909"
+  c_factor_max_lv: 1.05
+  c_factor_max_hv: 1.10
+  breaker_duty_safety_margin_percent: 10.0
+  require_peak_making_check: true
+
+protection_coordination:
+  min_cti_seconds: 0.30
+  curve_family_default: "IEC_STANDARD_INVERSE"
+  transformer_damage_margin_percent: 15.0
+
+arc_flash:
+  standard: "IEEE_1584_2018"
+  max_incident_energy_cal_cm2_warning: 8.0
+  max_incident_energy_cal_cm2_critical: 40.0
+
+harmonics:
+  standard: "IEEE_519_2022"
+  thd_v_max_percent_lv: 8.0
+  thd_v_max_percent_mv: 5.0
+
+der_interconnection:
+  max_export_ratio_of_sanctioned_load: 1.00
+  max_voltage_rise_percent: 3.0
+  anti_islanding_required: true
+
+conditional_triggers:
+  - id: "substation_sizing_reserve"
+    description: "Verify minimum transformer loading margin for new industrial substations"
+    condition: "total_load_kw > 50"
+    check: "transformer_loading_percent <= 80.0"
+    severity: "warning"
+    reference: "IEC_GLOBAL_BEST_PRACTICE"

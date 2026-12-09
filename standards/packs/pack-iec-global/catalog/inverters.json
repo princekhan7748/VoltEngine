@@ -1,0 +1,42 @@
+[
+  {
+    "type": "inverter",
+    "id": "inv-pv-50kw",
+    "name": "PV inverter 50 kW",
+    "rated_power_kw": 50,
+    "rated_voltage_v": 400,
+    "efficiency_percent": 98.0,
+    "standard": "IEC_62109",
+    "data_quality": "typical"
+  },
+  {
+    "type": "inverter",
+    "id": "inv-pv-100kw",
+    "name": "PV inverter 100 kW",
+    "rated_power_kw": 100,
+    "rated_voltage_v": 400,
+    "efficiency_percent": 98.0,
+    "standard": "IEC_62109",
+    "data_quality": "typical"
+  },
+  {
+    "type": "inverter",
+    "id": "inv-pv-150kw",
+    "name": "PV inverter 150 kW",
+    "rated_power_kw": 150,
+    "rated_voltage_v": 400,
+    "efficiency_percent": 98.0,
+    "standard": "IEC_62109",
+    "data_quality": "typical"
+  },
+  {
+    "type": "inverter",
+    "id": "inv-pv-250kw",
+    "name": "PV inverter 250 kW",
+    "rated_power_kw": 250,
+    "rated_voltage_v": 400,
+    "efficiency_percent": 98.0,
+    "standard": "IEC_62109",
+    "data_quality": "typical"
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "rules": {
+    "voltage_limits": "Service voltage limits",
+    "load_flow.voltage_drop_percent": "Voltage drop guidance"
+  },
+  "severity": {
+    "info": "Information",
+    "warning": "Warning",
+    "critical": "Critical"
+  }
+}

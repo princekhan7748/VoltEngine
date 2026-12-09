@@ -1,0 +1,60 @@
+{
+  "$schema": "../../schemas/pack.volt.schema.json",
+  "id": "pack-iec-global",
+  "name": "IEC Global Baseline (50 Hz)",
+  "version": "1.0.0",
+  "extends": null,
+  "maintainers": [
+    "VoltEngine Core Team"
+  ],
+  "license": "Apache-2.0",
+  "engine_compat": ">=1.0.0 <2.0.0",
+  "grid_defaults": {
+    "frequency_hz": 50,
+    "symbol_standard": "IEC_60617",
+    "short_circuit_standard": "IEC_60909",
+    "protection_curve_standard": "IEC_60255",
+    "arc_flash_standard": "IEEE_1584_2018",
+    "unit_system": "metric",
+    "default_currency": "USD",
+    "supported_currencies": [
+      "USD",
+      "EUR",
+      "GBP"
+    ],
+    "nominal_voltages_kv": [
+      0.4,
+      0.69,
+      6.6,
+      11,
+      20,
+      33,
+      66,
+      110,
+      132,
+      220,
+      400
+    ]
+  },
+  "entry_points": {
+    "rules": "rules.yaml",
+    "catalog": [
+      "catalog/cables.json",
+      "catalog/transformers.json",
+      "catalog/breakers.json",
+      "catalog/inverters.json",
+      "catalog/relays_tcc.json"
+    ],
+    "rates": {
+      "USD": "rates/usd.json",
+      "EUR": "rates/eur.json"
+    },
+    "templates": {
+      "compliance_pdf": "templates/compliance_report.html.j2"
+    },
+    "rag_corpus": "rag_corpus/",
+    "locales": {
+      "en": "locales/en.json"
+    }
+  }
+}

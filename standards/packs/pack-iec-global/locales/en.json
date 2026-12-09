@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "load_flow.bus_voltage_pu": "Bus voltage",
+    "load_flow.voltage_drop_percent": "Voltage drop",
+    "thermal_loading": "Thermal loading",
+    "short_circuit.breaker_duty": "Breaker duty"
+  },
+  "severity": {
+    "info": "Information",
+    "warning": "Warning",
+    "critical": "Critical"
+  }
+}

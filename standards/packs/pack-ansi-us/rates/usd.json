@@ -1,0 +1,240 @@
+{
+  "currency": "USD",
+  "effective_date": "2026-01-01",
+  "items": {
+    "cb-ansi-100": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-225": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-400": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-600": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-800": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-1200": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-2000": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-3000": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cb-ansi-4000": {
+      "unit": "each",
+      "material_cost": 990.0,
+      "installation_cost": 198.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-4": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-4": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-2": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-2": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-1-0": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-1-0": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-2-0": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-2-0": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-4-0": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-4-0": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-500-kcmil": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-500-kcmil": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-750-kcmil": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-750-kcmil": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-thhn-1000-kcmil": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "cbl-ansi-cu-xhhw-2-1000-kcmil": {
+      "unit": "meter",
+      "material_cost": 132.0,
+      "installation_cost": 30.8,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "inv-ansi-pv-50kw": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 1320.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "inv-ansi-pv-100kw": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 1320.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "inv-ansi-pv-150kw": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 1320.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "inv-ansi-pv-250kw": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 1320.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-300": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-500": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-750": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-1000": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-1500": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-2000": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-0.48-2500": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-4.16-5000": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-4.16-7500": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    },
+    "tx-ansi-12.47-4.16-10000": {
+      "unit": "each",
+      "material_cost": 19800.0,
+      "installation_cost": 3850.0,
+      "source_note": "Indicative placeholder only; replace with current local supplier quotation."
+    }
+  }
+}

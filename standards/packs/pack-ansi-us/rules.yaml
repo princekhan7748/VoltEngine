@@ -1,0 +1,16 @@
+schema_version: "1.0"
+pack_id: "pack-ansi-us"
+voltage_limits:
+  standard: "ANSI_C84.1"
+  range_a_min_pu: 0.95
+  range_a_max_pu: 1.05
+  range_b_min_pu: 0.917
+  range_b_max_pu: 1.058
+load_flow:
+  voltage_drop_percent:
+    feeder_guidance_max: 3.0
+    total_guidance_max: 5.0
+    reference: "NEC informational guidance; not enforceable code requirement"
+short_circuit:
+  standard: "ANSI_C37"
+  limitation: "Core solver currently computes IEC 60909; ANSI C37 results require a validated method before compliance use."
