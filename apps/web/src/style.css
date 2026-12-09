@@ -44,6 +44,8 @@ kbd { padding: 2px 4px; border: 1px solid #475569; border-radius: 3px; color: #c
 .solver-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
 .solver-pill.online { color: #6ee7b7; }
 .solver-pill.online i { background: var(--green); box-shadow: 0 0 8px #10b98188; }
+.solver-pill.starting { color: #fcd34d; }
+.solver-pill.starting i { background: var(--amber); box-shadow: 0 0 8px #f59e0b88; }
 .benchmark-menu { position: relative; }
 .benchmark-menu summary { display: grid; align-items: center; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); font-size: 10px; cursor: pointer; list-style: none; white-space: nowrap; }
 .benchmark-menu summary::-webkit-details-marker { display: none; }
@@ -185,5 +187,5 @@ tbody tr:hover { background: #1b2b42; }
   .workspace { grid-template-columns: 220px minmax(250px, 1fr) 290px; }
   .top-actions { gap: 4px; }
   .pack-select { width: 142px; }
-  .crumb, .solver-pill { display: none; }
+  .crumb { display: none; }
 }

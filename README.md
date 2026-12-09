@@ -12,7 +12,8 @@ regional **Standards Pack**, and export a multi-currency BOM and a compliance re
 |---|---|
 | `core/` | Python 3.12 package `voltengine`: VoltGrid v1.0 Canonical Grid Model, pandapower solver bridge, rule checks, FastAPI sidecar |
 | `standards/` | `voltengine-standards`: pack schemas, `pack-iec-global`, `pack-ansi-us`, registry |
-| `apps/web/` | React 19 + React Flow IDE (SLD canvas, inspector, results). Tauri v2 desktop shell wraps it later |
+| `apps/web/` | React 19 + React Flow IDE (SLD canvas, inspector, results) |
+| `apps/desktop/` | Tauri v2 offline desktop shell bundling `apps/web`, `standards/`, and the Python solver sidecar |
 | `examples/` | Sample `.volt.json` grids |
 | `docs/` | Product spec, market research, architecture, UI mockups |
 
@@ -32,6 +33,24 @@ py -3.12 -m venv .venv
 .venv/Scripts/pytest core
 .venv/Scripts/voltengine-api          # http://127.0.0.1:8765/docs
 ```
+
+## Quick start (desktop app)
+
+```powershell
+# 1. Install web + desktop dependencies and PyInstaller (once)
+.\.venv\Scripts\pip install pyinstaller
+cd apps\web; npm install
+cd ..\desktop; npm install
+
+# 2. Run in development mode (launches Vite + Python sidecar from .venv)
+npm run dev
+
+# 3. Package the Python sidecar & build the Windows NSIS installer
+npm run sidecar
+npm run build
+```
+
+See [apps/desktop/README.md](apps/desktop/README.md) for prerequisites, sidecar details, and troubleshooting.
 
 ## License
 

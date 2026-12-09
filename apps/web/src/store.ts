@@ -5,6 +5,7 @@ import { applyFlowNodeChanges, type FlowNode, type Grid } from "./model/flow";
 import type { StudyResults } from "./model/voltgrid";
 
 type LogEntry = { time: string; level: "info" | "error" | "success"; text: string };
+type FileMeta = { filePath?: string | null; fileName?: string | null };
 type EditorState = {
   grid: Grid;
   results: StudyResults | null;
@@ -13,9 +14,13 @@ type EditorState = {
   logs: LogEntry[];
   past: Grid[];
   future: Grid[];
+  currentFilePath: string | null;
+  currentFileName: string | null;
+  dirty: boolean;
   updateGrid: (updater: (grid: Grid) => Grid) => void;
   applyNodeChanges: (changes: NodeChange<FlowNode>[]) => void;
-  replaceGrid: (grid: Grid) => void;
+  replaceGrid: (grid: Grid, meta?: FileMeta) => void;
+  markSaved: (meta: { filePath: string | null; fileName: string }) => void;
   setResult: (result: StudyResults) => void;
   select: (id: string | null) => void;
   log: (level: LogEntry["level"], text: string) => void;
@@ -33,6 +38,9 @@ export const useEditor = create<EditorState>((set) => ({
   logs: [{ time: new Date().toLocaleTimeString(), level: "info", text: "Factory substation model loaded." }],
   past: [],
   future: [],
+  currentFilePath: null,
+  currentFileName: "factory_substation.volt.json",
+  dirty: false,
   updateGrid: (updater) =>
     set((state) => {
       const next = updater(state.grid);
@@ -43,6 +51,7 @@ export const useEditor = create<EditorState>((set) => ({
         future: [],
         results: null,
         resultKind: null,
+        dirty: true,
       };
     }),
   applyNodeChanges: (changes) =>
@@ -55,16 +64,26 @@ export const useEditor = create<EditorState>((set) => ({
         future: [],
         results: null,
         resultKind: null,
+        dirty: true,
       };
     }),
-  replaceGrid: (grid) =>
+  replaceGrid: (grid, meta) =>
     set((state) => ({
       grid,
       past: [...state.past.slice(-49), state.grid],
       future: [],
       results: null,
       resultKind: null,
+      currentFilePath: meta?.filePath ?? null,
+      currentFileName: meta?.fileName ?? null,
+      dirty: false,
     })),
+  markSaved: (meta) =>
+    set({
+      currentFilePath: meta.filePath,
+      currentFileName: meta.fileName,
+      dirty: false,
+    }),
   setResult: (result) =>
     set((state) => ({
       results: result,
@@ -86,6 +105,7 @@ export const useEditor = create<EditorState>((set) => ({
             future: [state.grid, ...state.future],
             results: null,
             resultKind: null,
+            dirty: true,
           }
         : state;
     }),
@@ -99,6 +119,7 @@ export const useEditor = create<EditorState>((set) => ({
             future: state.future.slice(1),
             results: null,
             resultKind: null,
+            dirty: true,
           }
         : state;
     }),

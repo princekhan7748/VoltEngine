@@ -22,11 +22,20 @@ import type {
   Transformer2W,
 } from "./model/voltgrid";
 import { SymbolIcon, SldCanvas } from "./diagram";
+import {
+  formatWindowTitle,
+  getApiBase,
+  getSidecarError,
+  isTauri,
+  onSidecarTerminated,
+  openGridFile,
+  saveGridFile,
+  setWindowTitle,
+} from "./platform";
 import { useEditor } from "./store";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
 
-const apiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8765";
 const packs = [
   { id: "pack-iec-global", title: "IEC Global (50 Hz)", frequency: 50 },
   { id: "pack-ansi-us", title: "ANSI US (60 Hz)", frequency: 60 },
@@ -207,18 +216,24 @@ function App() {
   const logs = useEditor((state) => state.logs);
   const updateGrid = useEditor((state) => state.updateGrid);
   const replaceGrid = useEditor((state) => state.replaceGrid);
+  const markSaved = useEditor((state) => state.markSaved);
+  const currentFilePath = useEditor((state) => state.currentFilePath);
+  const currentFileName = useEditor((state) => state.currentFileName);
+  const dirty = useEditor((state) => state.dirty);
   const setResult = useEditor((state) => state.setResult);
   const select = useEditor((state) => state.select);
   const log = useEditor((state) => state.log);
   const undo = useEditor((state) => state.undo);
   const redo = useEditor((state) => state.redo);
-  const [solverOnline, setSolverOnline] = useState(false);
+  const [apiBase, setApiBase] = useState<string | null>(null);
+  const [solverStatus, setSolverStatus] = useState<"starting" | "ready" | "offline">("starting");
   const [busy, setBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
   const [sortKey, setSortKey] = useState("id");
   const [sortAscending, setSortAscending] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
+  const terminatedRef = useRef(false);
 
   const selected = useMemo(() => {
     if (!selectedId) return null;
@@ -231,54 +246,150 @@ function App() {
   const properties = selected ? specsFor(selected.kind, selected.element) : [];
   const busChoices = (grid.buses ?? []).map((bus) => bus.id);
 
-  const save = useCallback(() => {
-    const blob = new Blob([JSON.stringify(grid, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${grid.id || "voltgrid"}.volt.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    log("success", "VoltGrid file saved.");
-  }, [grid, log]);
+  const resolveApiBase = useCallback(async () => {
+    if (apiBase) return apiBase;
+    const resolved = await getApiBase();
+    setApiBase(resolved);
+    return resolved;
+  }, [apiBase]);
+
+  const handleOpenedFile = useCallback(async (browserFile?: File) => {
+    try {
+      const opened = await openGridFile(browserFile);
+      if (!opened) return;
+      replaceGrid(opened.grid, { filePath: opened.filePath, fileName: opened.fileName });
+      select(null);
+      log("success", `${opened.fileName} opened.`);
+    } catch (error) {
+      log("error", `Could not open file: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [log, replaceGrid, select]);
+
+  const triggerOpen = useCallback(() => {
+    if (isTauri()) {
+      void handleOpenedFile();
+    } else {
+      fileInput.current?.click();
+    }
+  }, [handleOpenedFile]);
+
+  const save = useCallback(async (saveAs = false) => {
+    try {
+      const saved = await saveGridFile(grid, saveAs ? null : currentFilePath);
+      if (!saved) return;
+      markSaved(saved);
+      log("success", `${saved.fileName} saved.`);
+    } catch (error) {
+      log("error", `Could not save file: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [currentFilePath, grid, log, markSaved]);
 
   const runStudy = useCallback(async (study: "load-flow" | "short-circuit") => {
     setBusy(true);
     log("info", `${study === "load-flow" ? "Load flow" : "Short circuit"} started.`);
     try {
-      const response = await fetch(`${apiUrl}/studies/${study}`, {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/studies/${study}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? packs[0].id }),
       });
       if (!response.ok) throw new Error(`Solver API returned HTTP ${response.status}`);
       const result = await response.json() as StudyResults;
-      setSolverOnline(true);
+      setSolverStatus("ready");
       setResult(result);
       log(result.converged ? "success" : "error", result.messages?.join(" ") || `${study} finished${result.converged ? "" : " without convergence"}.`);
       setActiveTab(result.violations?.length ? "Problems" : "Results");
     } catch (error) {
-      setSolverOnline(false);
+      setSolverStatus("offline");
       log("error", `Solver offline: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [grid, log, setResult]);
-
-  const checkHealth = useCallback(async () => {
-    try {
-      const response = await fetch(`${apiUrl}/health`);
-      setSolverOnline(response.ok);
-    } catch {
-      setSolverOnline(false);
-    }
-  }, []);
+  }, [grid, log, resolveApiBase, setResult]);
 
   useEffect(() => {
-    void checkHealth();
-    const timer = window.setInterval(() => { void checkHealth(); }, 15000);
-    return () => window.clearInterval(timer);
-  }, [checkHealth]);
+    void setWindowTitle(formatWindowTitle(currentFileName, grid.id, dirty));
+  }, [currentFileName, dirty, grid.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    let pollTimer: number | undefined;
+    let intervalTimer: number | undefined;
+
+    const init = async () => {
+      if (isTauri()) {
+        const startupError = await getSidecarError();
+        if (startupError && !cancelled) {
+          terminatedRef.current = true;
+          setSolverStatus("offline");
+          log("error", startupError);
+        }
+        unlisten = await onSidecarTerminated((payload) => {
+          if (!cancelled) {
+            terminatedRef.current = true;
+            setSolverStatus("offline");
+            log("error", payload.message);
+          }
+        });
+      }
+
+      const base = await getApiBase();
+      if (cancelled) return;
+      setApiBase(base);
+
+      const check = async (): Promise<boolean> => {
+        try {
+          const response = await fetch(`${base}/health`);
+          if (cancelled) return false;
+          if (response.ok) {
+            setSolverStatus("ready");
+            return true;
+          }
+        } catch {
+          // handled below
+        }
+        return false;
+      };
+
+      const tauriMode = isTauri();
+      const startedAt = Date.now();
+      const pollStartup = async () => {
+        if (cancelled || terminatedRef.current) return;
+        const ok = await check();
+        if (cancelled || terminatedRef.current) return;
+        if (ok) {
+          intervalTimer = window.setInterval(() => {
+            void check().then((healthy) => {
+              if (!healthy && !cancelled) setSolverStatus("offline");
+            });
+          }, 15000);
+          return;
+        }
+        if (tauriMode && Date.now() - startedAt < 60000) {
+          pollTimer = window.setTimeout(() => { void pollStartup(); }, 500);
+        } else {
+          setSolverStatus("offline");
+          intervalTimer = window.setInterval(() => {
+            void check().then((healthy) => {
+              if (!healthy && !cancelled) setSolverStatus("offline");
+            });
+          }, 15000);
+        }
+      };
+
+      void pollStartup();
+    };
+
+    void init();
+    return () => {
+      cancelled = true;
+      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
+      if (intervalTimer !== undefined) window.clearInterval(intervalTimer);
+      if (unlisten) unlisten();
+    };
+  }, [log]);
 
   const addElement = useCallback((kind: ElementKind, position?: { x: number; y: number }) => {
     const busIds = (grid.buses ?? []).map((bus) => bus.id);
@@ -356,7 +467,9 @@ function App() {
       const target = event.target;
       const editing = target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
       const modifier = event.ctrlKey || event.metaKey;
-      if (modifier && event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
+      if (modifier && event.key.toLowerCase() === "o") { event.preventDefault(); triggerOpen(); }
+      else if (modifier && event.shiftKey && event.key.toLowerCase() === "s") { event.preventDefault(); void save(true); }
+      else if (modifier && event.key.toLowerCase() === "s") { event.preventDefault(); void save(false); }
       else if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); setCommandOpen((open) => !open); }
       else if (modifier && event.key.toLowerCase() === "z") { event.preventDefault(); undo(); }
       else if (modifier && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); }
@@ -368,25 +481,14 @@ function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [redo, removeSelected, rotateSelected, runStudy, save, undo]);
-
-  const loadFile = async (file: File) => {
-    try {
-      const parsed = JSON.parse(await file.text()) as Grid;
-      if (!parsed || typeof parsed.id !== "string" || !Array.isArray(parsed.buses)) throw new Error("Not a VoltGrid file: expected an id and buses array.");
-      replaceGrid(parsed);
-      select(null);
-      log("success", `${file.name} opened.`);
-    } catch (error) {
-      log("error", `Could not open file: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  };
+  }, [redo, removeSelected, rotateSelected, runStudy, save, triggerOpen, undo]);
 
   const loadBenchmark = async (name: string) => {
     try {
-      const response = await fetch(`${apiUrl}/benchmarks/${name}`);
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/benchmarks/${name}`);
       if (!response.ok) throw new Error(`Benchmark request returned HTTP ${response.status}`);
-      replaceGrid(await response.json() as Grid);
+      replaceGrid(await response.json() as Grid, { filePath: null, fileName: `${name}.volt.json` });
       select(null);
       log("success", `Loaded ${name} benchmark.`);
     } catch (error) {
@@ -424,12 +526,12 @@ function App() {
             const pack = packs.find((item) => item.id === event.target.value);
             if (pack) updateGrid((model) => ({ ...model, standards_pack: { id: pack.id, version: "1.0.0" }, frequency_hz: pack.frequency }));
           }}>{packs.map((pack) => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select>
-          <span className={`solver-pill ${solverOnline ? "online" : "offline"}`}><i />{solverOnline ? "Solver online" : "Solver offline"}</span>
-          <button className="quiet-button" onClick={() => fileInput.current?.click()}>Open</button>
-          <button className="quiet-button" onClick={save}>Save</button>
+          <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`}><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
+          <button className="quiet-button" onClick={triggerOpen}>Open</button>
+          <button className="quiet-button" onClick={() => void save(false)}>Save</button>
           <input ref={fileInput} hidden type="file" accept=".json,.volt.json" onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) void loadFile(file);
+            if (file) void handleOpenedFile(file);
             event.currentTarget.value = "";
           }} />
           <details className="benchmark-menu"><summary>Benchmarks ▾</summary><div className="menu-popover">{benchmarks.map((name) => <button key={name} onClick={() => void loadBenchmark(name)}>{name}</button>)}</div></details>
@@ -500,7 +602,9 @@ function App() {
       {commandOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}><div className="command-dialog"><div className="command-title">Command palette <kbd>Ctrl K</kbd></div>
         <button onClick={() => { setCommandOpen(false); void runStudy("load-flow"); }}>▶ Run Load Flow <kbd>F5</kbd></button>
         <button onClick={() => { setCommandOpen(false); void runStudy("short-circuit"); }}>⚡ Run Short Circuit <kbd>F6</kbd></button>
-        <button onClick={() => { setCommandOpen(false); save(); }}>Save VoltGrid <kbd>Ctrl S</kbd></button>
+        <button onClick={() => { setCommandOpen(false); triggerOpen(); }}>Open VoltGrid <kbd>Ctrl O</kbd></button>
+        <button onClick={() => { setCommandOpen(false); void save(false); }}>Save VoltGrid <kbd>Ctrl S</kbd></button>
+        <button onClick={() => { setCommandOpen(false); void save(true); }}>Save VoltGrid As… <kbd>Ctrl Shift S</kbd></button>
         <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
         <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>
       </div></div>}

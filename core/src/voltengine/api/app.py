@@ -166,3 +166,8 @@ def main() -> None:
         host="127.0.0.1",
         port=int(os.environ.get("VOLTENGINE_PORT", "8765")),
     )
+
+
+if __name__ == "__main__":
+    main()
+

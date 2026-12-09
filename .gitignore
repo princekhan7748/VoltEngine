@@ -7,6 +7,9 @@ node_modules/
 dist/
 build/
 target/
+binaries/
+*.spec
 .DS_Store
 *.log
 .env
+*.tsbuildinfo

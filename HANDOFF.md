@@ -2,7 +2,7 @@
 
 > **Purpose:** let any AI agent (Claude, Codex/ChatGPT, Gemini, Copilot…) pick up the build exactly where the last one stopped.
 > **Rule for whoever works here:** update the *Status board* and *Log* sections before you stop, every time. Keep entries short and dated (Asia/Dhaka, UTC+6).
-> **Last updated:** 2026-12-09, end of session 2 (Claude Opus 5.5). HEAD = `a0bf8b4` + this file.
+> **Last updated:** 2026-12-09, end of session 2 (Claude Opus 5.5). Desktop shell (Unit D) committed; see log.
 
 ---
 
@@ -78,6 +78,7 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 | A. Core | ✅ `9399189`, `91263af` | `pytest core` → **19 passed**. Parity ieee9/14/30/33bw: Δ = 0 (exact). Example SC: bus-11kv 13.131, bus-04kv 27.013, bus-mcc 18.963 kA. API: `pack_id` in study body loads that pack's rules; `GET /packs`. |
 | B. Packs | ✅ `7196081` | `volt-pack validate` exit 0 for all 3 packs; `volt-pack lock` leaves `registry.json` unchanged (hashes stable). Catalog spot-check OK (Cu 95 mm² 0.248 Ω/km @90 °C; Icm/Icu = 2.1). |
 | C. Web | ✅ `a0bf8b4` | `npm run lint` ok, `npm test` 8 passed, `npm run build` ok. **Browser-verified** with API: canvas draws the example; LF badges 1.00/1.01/1.01 p.u., TR-1 60 %, cbl-mcc 39 %; SC badges 13.1/27.0/19.0 kA. |
+| D. Desktop | ✅ committed (see log) | PyInstaller sidecar (`118.62 MB`) built + smoke-tested (8799); NSIS installer built (`120.57 MiB`); `voltengine.exe` + `tauri dev` verified (free port, LF converged, no orphan processes after close); pytest 19 passed; web 13 passed. |
 
 ### Engineering decisions / gotchas (don't re-litigate)
 - **SC hand-calc:** at the infeed bus Ik'' = S''kQ / (√3·Un) — the c-factor cancels because Z_Q = c·Un²/S''kQ, and R/X only splits |Z_Q|. 250 MVA @ 11 kV → **13.122 kA**. The 14.434 kA (1.1·S/(√3·Un)) in Brief 8 was wrong; the test now asserts 13.122 ± 1e-3.
@@ -90,17 +91,20 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - `pack-ansi-us` declares ANSI_C37, but the solver only computes IEC 60909 (recorded as a limitation in the pack).
 - BNBC rules are marked "verify" — owner should confirm the clauses.
 - Rule checks never fire on the example (it is healthy); there is no UI test yet that shows a violation end-to-end.
+- Desktop: Inter / JetBrains Mono are no longer loaded from Google Fonts (offline CSP) and are not bundled yet → system font fallback. Bundle them (e.g. `@fontsource/inter`, `@fontsource/jetbrains-mono`).
+- Desktop: PyInstaller `--onefile` sidecar = 119 MB and ~5–6 s cold start (unpacks to temp each launch). Consider `--onedir` as a Tauri resource for faster start. Installer 121 MB.
+- Desktop: not yet exercised by a human: the NSIS install wizard, native Open/Save dialogs, sidecar-crash message in the UI. Windows-only build so far (no macOS/Linux sidecar).
+- Desktop build: `cd apps/desktop; npm run sidecar` (rebuild the exe after any core change!) then `npm run build`; installer → `apps/desktop/src-tauri/target/release/bundle/nsis/`. Dev: `npm run dev` (uses .venv python, no sidecar rebuild).
 - Untracked and not ours: `.commandcode/` (another tool's folder) and an empty root `package-lock.json` — left alone; ask the owner before deleting.
 
 ## 7. Next steps (in order)
 
 > **Product form (owner confirmed 2026-12-09):** VoltEngine is an **offline desktop app**: Tauri v2 shell wrapping the React UI, with the Python FastAPI solver as a local sidecar process. The browser is only a dev/test harness (and a possible later cloud edition). Don't build it as a hosted web app.
 
-1. **🚧 IN PROGRESS — Unit D: Tauri v2 desktop shell (roadmap M2)**, delegated to Antigravity, brief = `docs/handoff/unit-briefs.md` "Brief 9". Scope: `apps/desktop/src-tauri` wrapping `apps/web`; Python API frozen with PyInstaller as a Tauri sidecar on a free localhost port; native open/save of `.volt.json`; Windows NSIS installer. Check its state with `git status apps/desktop` before redoing anything.
-2. Rest of M2: Git versioning of the project folder, Standards Pack switcher/manager.
-3. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a check that the Problems tab lists it.
-4. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
-5. Fix the 33 kV cable data in pack-iec-global.
+1. Rest of M2: Git versioning of the project folder, Standards Pack switcher/manager.
+2. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a check that the Problems tab lists it.
+3. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
+4. Fix the 33 kV cable data in pack-iec-global.
 
 ## 8. Log  ← APPEND HERE (newest last)
 
@@ -109,6 +113,8 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - **2026-12-09 (Unit A)** Added parity, short-circuit, load-flow, rule and API tests. Full core suite: 18 passed. No solver physics changes; `/validate` accepts omitted `buses` because model defaults are valid, so API test uses `{"grid": {}}` as invalid input and route handling was tightened to require explicit buses.
 - **2026-12-09 (review, Claude)** ChatGPT's claim that R/X explains 13.13 kA was wrong (see decisions); fixed the SC test. Committed A `9399189`, B `7196081`. Browser test of the web found a blank canvas (missing React Flow CSS) and lost results (dimension changes cleared them), and no pack was sent → Copilot fixed web, ChatGPT added `pack_id` + `GET /packs`. Re-verified in browser; committed `91263af`, `a0bf8b4`. Milestone 1–2 foundation complete.
 - **2026-12-09** Created private repo https://github.com/princekhan7748/voltengine and pushed `main`.
+- **2026-12-09 06:55 (Unit D, Antigravity)** Built `apps/desktop` Tauri v2 shell, PyInstaller `--onefile` sidecar (`118.62 MB`), icon set, and NSIS installer (`120.57 MiB`); integrated `apps/web/src/platform.ts` (Tauri dialog/fs, `api_base_url`, shortcuts, dirty title, sidecar status/events); added `__main__` guard in `app.py`. Verified both release exe and `tauri dev` end-to-end plus `tasklist` cleanup (no commit).
+- **2026-12-09 (review, Claude)** Re-verified with a *graceful* window close (Antigravity had used taskkill): app + both sidecar processes exit, 0 left. Removed unneeded `shell:allow-execute` from the webview capability (Rust spawns the sidecar), untracked `tsconfig.tsbuildinfo`, rebuilt installer, re-tested SC via the bundled sidecar with pack-bd-bnbc. Committed Unit D. M2 desktop shell done.
 
 ## 9. How to resume (for a new agent)
 

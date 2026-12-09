@@ -1,1 +1,0 @@
-{"root":["./src/diagram.tsx","./src/main.tsx","./src/store.test.ts","./src/store.ts","./src/model/flow.test.ts","./src/model/flow.ts","./src/model/results.test.ts","./src/model/results.ts","./src/model/voltgrid.ts","./vite.config.ts"],"version":"5.8.3"}
