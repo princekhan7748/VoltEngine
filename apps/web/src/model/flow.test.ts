@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { addLine, applyFlowNodeChanges, deleteElement, gridToFlow, type Grid } from "./flow";
+
+const sample = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../../../../examples/factory_substation.volt.json", import.meta.url)), "utf8"),
+) as Grid;
+
+describe("flow model conversion", () => {
+  it("round trips all example node positions and branch relationships", () => {
+    const flow = gridToFlow(sample);
+    expect(flow.nodes).toHaveLength(8);
+    expect(flow.edges).toHaveLength(7);
+    expect(flow.nodes.find((item) => item.id === "bus-11kv")?.position).toEqual({ x: 400, y: 160 });
+    expect(flow.edges.find((item) => item.id === "cbl-mcc")).toMatchObject({
+      source: "bus-04kv",
+      target: "bus-mcc",
+    });
+    const updated = applyFlowNodeChanges(sample, [
+      { type: "position", id: "bus-11kv", position: { x: 420, y: 180 } },
+    ]);
+    expect(updated.buses?.find((item) => item.id === "bus-11kv")?.layout).toMatchObject({ x: 420, y: 180 });
+  });
+
+  it("adds a line with usable electrical defaults between different buses", () => {
+    const updated = addLine(sample, "bus-11kv", "bus-04kv");
+    expect(updated.lines).toHaveLength((sample.lines ?? []).length + 1);
+    expect(updated.lines?.at(-1)).toMatchObject({
+      from_bus: "bus-11kv",
+      to_bus: "bus-04kv",
+      max_i_ka: 0.4,
+    });
+    expect(addLine(sample, "bus-11kv", "bus-11kv")).toBe(sample);
+  });
+
+  it("deleting a bus removes equipment, branches, and terminal switches that depend on it", () => {
+    const updated = deleteElement(sample, "bus-04kv");
+    expect(updated.buses?.some((item) => item.id === "bus-04kv")).toBe(false);
+    expect(updated.transformers).toHaveLength(0);
+    expect(updated.lines).toHaveLength(0);
+    expect(updated.loads?.some((item) => item.bus === "bus-04kv")).toBe(false);
+    expect(updated.switches?.some((item) => item.bus === "bus-04kv" || item.element === "tr-1")).toBe(false);
+  });
+});

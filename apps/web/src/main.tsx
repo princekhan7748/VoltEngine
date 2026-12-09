@@ -1,0 +1,511 @@
+import { ReactFlowProvider } from "@xyflow/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  addLine,
+  deleteElement,
+  nextId,
+  type ElementKind,
+  type Grid,
+} from "./model/flow";
+import type {
+  Bus,
+  ExternalGrid,
+  Generator,
+  Line,
+  Load,
+  Shunt,
+  StaticGenerator,
+  Storage,
+  StudyResults,
+  Switch,
+  Transformer2W,
+} from "./model/voltgrid";
+import { SymbolIcon, SldCanvas } from "./diagram";
+import { useEditor } from "./store";
+import "@xyflow/react/dist/style.css";
+import "./style.css";
+
+const apiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8765";
+const packs = [
+  { id: "pack-iec-global", title: "IEC Global (50 Hz)", frequency: 50 },
+  { id: "pack-ansi-us", title: "ANSI US (60 Hz)", frequency: 60 },
+  { id: "pack-bd-bnbc", title: "Bangladesh BNBC (50 Hz)", frequency: 50 },
+] as const;
+const palette: Array<{ kind: ElementKind; label: string }> = [
+  { kind: "bus", label: "Busbar" },
+  { kind: "external_grid", label: "External Grid" },
+  { kind: "transformer", label: "Transformer" },
+  { kind: "line", label: "Cable / Line" },
+  { kind: "load", label: "Load" },
+  { kind: "pv", label: "Solar PV" },
+  { kind: "generator", label: "Generator" },
+  { kind: "storage", label: "Battery BESS" },
+  { kind: "shunt", label: "Capacitor bank" },
+  { kind: "switch", label: "Circuit breaker" },
+];
+const benchmarks = ["ieee9", "ieee14", "ieee30", "ieee33bw"] as const;
+
+type Element =
+  | Bus
+  | ExternalGrid
+  | Transformer2W
+  | Line
+  | Load
+  | StaticGenerator
+  | Generator
+  | Storage
+  | Shunt
+  | Switch;
+type PropertySpec = { key: string; label: string; value: unknown; unit?: string };
+type ResultRow = { id: string; type: string; values: string[] };
+
+function records(grid: Grid, kind: ElementKind): Element[] {
+  switch (kind) {
+    case "bus": return grid.buses ?? [];
+    case "external_grid": return grid.external_grids ?? [];
+    case "transformer": return grid.transformers ?? [];
+    case "line": return grid.lines ?? [];
+    case "load": return grid.loads ?? [];
+    case "pv": return grid.static_generators ?? [];
+    case "generator": return grid.generators ?? [];
+    case "storage": return grid.storages ?? [];
+    case "shunt": return grid.shunts ?? [];
+    case "switch": return grid.switches ?? [];
+  }
+}
+
+function elementName(element: Element): string {
+  return ("name" in element && element.name) || element.id;
+}
+
+function objectRecord(element: Element): Record<string, unknown> {
+  return element as unknown as Record<string, unknown>;
+}
+
+function specsFor(kind: ElementKind, element: Element): PropertySpec[] {
+  const value = objectRecord(element);
+  const fields: Record<ElementKind, Array<[string, string, string?]>> = {
+    bus: [["name", "Name"], ["vn_kv", "Nominal voltage", "kV"]],
+    external_grid: [["name", "Name"], ["bus", "Connected bus"], ["vm_pu", "Voltage", "p.u."], ["s_sc_max_mva", "Short-circuit power", "MVA"], ["rx_max", "R/X ratio"]],
+    transformer: [["name", "Name"], ["hv_bus", "HV bus"], ["lv_bus", "LV bus"], ["sn_mva", "Rated power", "MVA"], ["vk_percent", "Short-circuit voltage", "%"], ["vkr_percent", "Resistive voltage", "%"]],
+    line: [["name", "Name"], ["from_bus", "From bus"], ["to_bus", "To bus"], ["length_km", "Length", "km"], ["r_ohm_per_km", "Resistance", "Ω/km"], ["x_ohm_per_km", "Reactance", "Ω/km"], ["max_i_ka", "Rated current", "kA"]],
+    load: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"]],
+    pv: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["q_mvar", "Reactive power", "Mvar"], ["sn_mva", "Rated power", "MVA"]],
+    generator: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["sn_mva", "Rated power", "MVA"], ["vm_pu", "Voltage setpoint", "p.u."]],
+    storage: [["name", "Name"], ["bus", "Connected bus"], ["p_mw", "Active power", "MW"], ["max_e_mwh", "Energy capacity", "MWh"], ["soc_percent", "State of charge", "%"]],
+    shunt: [["name", "Name"], ["bus", "Connected bus"], ["q_mvar", "Reactive power", "Mvar"], ["p_mw", "Active power", "MW"]],
+    switch: [["name", "Name"], ["bus", "Connected bus"], ["element", "Element"], ["closed", "Closed"], ["rated_breaking_ka", "Breaking rating", "kA"], ["rated_making_ka", "Making rating", "kA"]],
+  };
+  return fields[kind].map(([key, label, unit]) => ({
+    key,
+    label,
+    value: value[key] ?? "",
+    unit,
+  }));
+}
+
+function patchItem<T extends { id: string }>(items: T[] | undefined, id: string, patch: Partial<T>): T[] {
+  return (items ?? []).map((item) => item.id === id ? { ...item, ...patch } : item);
+}
+
+function updateProperty(grid: Grid, kind: ElementKind, id: string, field: string, rawValue: string): Grid {
+  const numberValue = rawValue === "" ? undefined : Number(rawValue);
+  switch (kind) {
+    case "bus":
+      if (field === "name") return { ...grid, buses: patchItem(grid.buses, id, { name: rawValue }) };
+      if (field === "vn_kv" && numberValue !== undefined) return { ...grid, buses: patchItem(grid.buses, id, { vn_kv: numberValue }) };
+      break;
+    case "external_grid":
+      if (field === "name") return { ...grid, external_grids: patchItem(grid.external_grids, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, external_grids: patchItem(grid.external_grids, id, { bus: rawValue }) };
+      if (field === "vm_pu" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { vm_pu: numberValue }) };
+      if (field === "s_sc_max_mva" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { s_sc_max_mva: numberValue }) };
+      if (field === "rx_max" && numberValue !== undefined) return { ...grid, external_grids: patchItem(grid.external_grids, id, { rx_max: numberValue }) };
+      break;
+    case "transformer":
+      if (field === "name") return { ...grid, transformers: patchItem(grid.transformers, id, { name: rawValue }) };
+      if (field === "hv_bus") return { ...grid, transformers: patchItem(grid.transformers, id, { hv_bus: rawValue }) };
+      if (field === "lv_bus") return { ...grid, transformers: patchItem(grid.transformers, id, { lv_bus: rawValue }) };
+      if (field === "sn_mva" && numberValue !== undefined) return { ...grid, transformers: patchItem(grid.transformers, id, { sn_mva: numberValue }) };
+      if (field === "vk_percent" && numberValue !== undefined) return { ...grid, transformers: patchItem(grid.transformers, id, { vk_percent: numberValue }) };
+      if (field === "vkr_percent" && numberValue !== undefined) return { ...grid, transformers: patchItem(grid.transformers, id, { vkr_percent: numberValue }) };
+      break;
+    case "line":
+      if (field === "name") return { ...grid, lines: patchItem(grid.lines, id, { name: rawValue }) };
+      if (field === "from_bus") return { ...grid, lines: patchItem(grid.lines, id, { from_bus: rawValue }) };
+      if (field === "to_bus") return { ...grid, lines: patchItem(grid.lines, id, { to_bus: rawValue }) };
+      if (numberValue !== undefined) {
+        if (field === "length_km") return { ...grid, lines: patchItem(grid.lines, id, { length_km: numberValue }) };
+        if (field === "r_ohm_per_km") return { ...grid, lines: patchItem(grid.lines, id, { r_ohm_per_km: numberValue }) };
+        if (field === "x_ohm_per_km") return { ...grid, lines: patchItem(grid.lines, id, { x_ohm_per_km: numberValue }) };
+        if (field === "max_i_ka") return { ...grid, lines: patchItem(grid.lines, id, { max_i_ka: numberValue }) };
+      }
+      break;
+    case "load":
+      if (field === "name") return { ...grid, loads: patchItem(grid.loads, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, loads: patchItem(grid.loads, id, { bus: rawValue }) };
+      if (numberValue !== undefined) {
+        if (field === "p_mw") return { ...grid, loads: patchItem(grid.loads, id, { p_mw: numberValue }) };
+        if (field === "q_mvar") return { ...grid, loads: patchItem(grid.loads, id, { q_mvar: numberValue }) };
+      }
+      break;
+    case "pv":
+      if (field === "name") return { ...grid, static_generators: patchItem(grid.static_generators, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, static_generators: patchItem(grid.static_generators, id, { bus: rawValue }) };
+      if (numberValue !== undefined) {
+        if (field === "p_mw") return { ...grid, static_generators: patchItem(grid.static_generators, id, { p_mw: numberValue }) };
+        if (field === "q_mvar") return { ...grid, static_generators: patchItem(grid.static_generators, id, { q_mvar: numberValue }) };
+        if (field === "sn_mva") return { ...grid, static_generators: patchItem(grid.static_generators, id, { sn_mva: numberValue }) };
+      }
+      break;
+    case "generator":
+      if (field === "name") return { ...grid, generators: patchItem(grid.generators, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, generators: patchItem(grid.generators, id, { bus: rawValue }) };
+      if (numberValue !== undefined) {
+        if (field === "p_mw") return { ...grid, generators: patchItem(grid.generators, id, { p_mw: numberValue }) };
+        if (field === "sn_mva") return { ...grid, generators: patchItem(grid.generators, id, { sn_mva: numberValue }) };
+        if (field === "vm_pu") return { ...grid, generators: patchItem(grid.generators, id, { vm_pu: numberValue }) };
+      }
+      break;
+    case "storage":
+      if (field === "name") return { ...grid, storages: patchItem(grid.storages, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, storages: patchItem(grid.storages, id, { bus: rawValue }) };
+      if (numberValue !== undefined) {
+        if (field === "p_mw") return { ...grid, storages: patchItem(grid.storages, id, { p_mw: numberValue }) };
+        if (field === "max_e_mwh") return { ...grid, storages: patchItem(grid.storages, id, { max_e_mwh: numberValue }) };
+        if (field === "soc_percent") return { ...grid, storages: patchItem(grid.storages, id, { soc_percent: numberValue }) };
+      }
+      break;
+    case "shunt":
+      if (field === "name") return { ...grid, shunts: patchItem(grid.shunts, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, shunts: patchItem(grid.shunts, id, { bus: rawValue }) };
+      if (numberValue !== undefined) {
+        if (field === "q_mvar") return { ...grid, shunts: patchItem(grid.shunts, id, { q_mvar: numberValue }) };
+        if (field === "p_mw") return { ...grid, shunts: patchItem(grid.shunts, id, { p_mw: numberValue }) };
+      }
+      break;
+    case "switch":
+      if (field === "name") return { ...grid, switches: patchItem(grid.switches, id, { name: rawValue }) };
+      if (field === "bus") return { ...grid, switches: patchItem(grid.switches, id, { bus: rawValue }) };
+      if (field === "element") return { ...grid, switches: patchItem(grid.switches, id, { element: rawValue }) };
+      if (field === "closed") return { ...grid, switches: patchItem(grid.switches, id, { closed: rawValue === "true" }) };
+      if (numberValue !== undefined) {
+        if (field === "rated_breaking_ka") return { ...grid, switches: patchItem(grid.switches, id, { rated_breaking_ka: numberValue }) };
+        if (field === "rated_making_ka") return { ...grid, switches: patchItem(grid.switches, id, { rated_making_ka: numberValue }) };
+      }
+      break;
+  }
+  return grid;
+}
+
+function App() {
+  const grid = useEditor((state) => state.grid);
+  const results = useEditor((state) => state.results);
+  const resultKind = useEditor((state) => state.resultKind);
+  const selectedId = useEditor((state) => state.selectedId);
+  const logs = useEditor((state) => state.logs);
+  const updateGrid = useEditor((state) => state.updateGrid);
+  const replaceGrid = useEditor((state) => state.replaceGrid);
+  const setResult = useEditor((state) => state.setResult);
+  const select = useEditor((state) => state.select);
+  const log = useEditor((state) => state.log);
+  const undo = useEditor((state) => state.undo);
+  const redo = useEditor((state) => state.redo);
+  const [solverOnline, setSolverOnline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console">("Results");
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [sortKey, setSortKey] = useState("id");
+  const [sortAscending, setSortAscending] = useState(true);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const selected = useMemo(() => {
+    if (!selectedId) return null;
+    for (const kind of palette.map((item) => item.kind)) {
+      const element = records(grid, kind).find((item) => item.id === selectedId);
+      if (element) return { kind, element };
+    }
+    return null;
+  }, [grid, selectedId]);
+  const properties = selected ? specsFor(selected.kind, selected.element) : [];
+  const busChoices = (grid.buses ?? []).map((bus) => bus.id);
+
+  const save = useCallback(() => {
+    const blob = new Blob([JSON.stringify(grid, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${grid.id || "voltgrid"}.volt.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    log("success", "VoltGrid file saved.");
+  }, [grid, log]);
+
+  const runStudy = useCallback(async (study: "load-flow" | "short-circuit") => {
+    setBusy(true);
+    log("info", `${study === "load-flow" ? "Load flow" : "Short circuit"} started.`);
+    try {
+      const response = await fetch(`${apiUrl}/studies/${study}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? packs[0].id }),
+      });
+      if (!response.ok) throw new Error(`Solver API returned HTTP ${response.status}`);
+      const result = await response.json() as StudyResults;
+      setSolverOnline(true);
+      setResult(result);
+      log(result.converged ? "success" : "error", result.messages?.join(" ") || `${study} finished${result.converged ? "" : " without convergence"}.`);
+      setActiveTab(result.violations?.length ? "Problems" : "Results");
+    } catch (error) {
+      setSolverOnline(false);
+      log("error", `Solver offline: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, setResult]);
+
+  const checkHealth = useCallback(async () => {
+    try {
+      const response = await fetch(`${apiUrl}/health`);
+      setSolverOnline(response.ok);
+    } catch {
+      setSolverOnline(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkHealth();
+    const timer = window.setInterval(() => { void checkHealth(); }, 15000);
+    return () => window.clearInterval(timer);
+  }, [checkHealth]);
+
+  const addElement = useCallback((kind: ElementKind, position?: { x: number; y: number }) => {
+    const busIds = (grid.buses ?? []).map((bus) => bus.id);
+    const firstBus = busIds[0];
+    if (kind !== "bus" && !firstBus) {
+      log("error", "Add a busbar before adding electrical equipment.");
+      return;
+    }
+    updateGrid((model) => {
+      const id = nextId(model, kind === "external_grid" ? "grid" : kind);
+      const layout = position ? { layout: position } : {};
+      if (kind === "bus") return { ...model, buses: [...(model.buses ?? []), { id, name: `Bus ${id.slice(4)}`, vn_kv: 0.4, ...layout }] };
+      if (kind === "line") return busIds.length >= 2 ? addLine(model, busIds[0], busIds[1]) : model;
+      if (kind === "external_grid") return { ...model, external_grids: [...(model.external_grids ?? []), { id, name: "External Grid", bus: firstBus!, vm_pu: 1, s_sc_max_mva: 250, rx_max: 0.1, ...layout }] };
+      if (kind === "transformer") {
+        const lowBus = busIds[1] ?? firstBus!;
+        return { ...model, transformers: [...(model.transformers ?? []), { id, name: "Transformer", hv_bus: firstBus!, lv_bus: lowBus, sn_mva: 1, vn_hv_kv: 11, vn_lv_kv: 0.4, vk_percent: 5, vkr_percent: 1.1, ...layout }] };
+      }
+      if (kind === "load") return { ...model, loads: [...(model.loads ?? []), { id, name: "Load", bus: firstBus!, p_mw: 0.1, q_mvar: 0.03, ...layout }] };
+      if (kind === "pv") return { ...model, static_generators: [...(model.static_generators ?? []), { id, name: "Solar PV", bus: firstBus!, kind: "pv", p_mw: 0.1, q_mvar: 0, ...layout }] };
+      if (kind === "generator") return { ...model, generators: [...(model.generators ?? []), { id, name: "Generator", bus: firstBus!, p_mw: 0.1, sn_mva: 0.2, ...layout }] };
+      if (kind === "storage") return { ...model, storages: [...(model.storages ?? []), { id, name: "Battery BESS", bus: firstBus!, p_mw: 0, max_e_mwh: 1, ...layout }] };
+      if (kind === "shunt") return { ...model, shunts: [...(model.shunts ?? []), { id, name: "Capacitor bank", bus: firstBus!, q_mvar: -0.05, ...layout }] };
+      const line = model.lines?.[0];
+      const transformer = model.transformers?.[0];
+      if (line) {
+        const breaker: Switch = { id, name: "Circuit breaker", kind: "CB", bus: line.from_bus, element_type: "line", element: line.id, closed: true, rated_breaking_ka: 36, rated_making_ka: 75.6 };
+        return { ...model, switches: [...(model.switches ?? []), breaker] };
+      }
+      if (transformer) {
+        const breaker: Switch = { id, name: "Circuit breaker", kind: "CB", bus: transformer.hv_bus, element_type: "transformer", element: transformer.id, closed: true, rated_breaking_ka: 36, rated_making_ka: 75.6 };
+        return { ...model, switches: [...(model.switches ?? []), breaker] };
+      }
+      if (busIds.length > 1) {
+        const breaker: Switch = { id, name: "Bus coupler", kind: "CB", bus: busIds[0], element_type: "bus", element: busIds[1], closed: true };
+        return { ...model, switches: [...(model.switches ?? []), breaker] };
+      }
+      return model;
+    });
+    log("info", `${palette.find((item) => item.kind === kind)?.label ?? kind} added.`);
+  }, [grid, log, updateGrid]);
+
+  const rotateSelected = useCallback(() => {
+    if (!selected) return;
+    updateGrid((model) => {
+      const rotate = (layout: { rotation?: 0 | 90 | 180 | 270 } | undefined) => ({
+        ...layout,
+        rotation: (((layout?.rotation ?? 0) + 90) % 360) as 0 | 90 | 180 | 270,
+      });
+      switch (selected.kind) {
+        case "bus": return { ...model, buses: patchItem(model.buses, selected.element.id, { layout: rotate(model.buses?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "external_grid": return { ...model, external_grids: patchItem(model.external_grids, selected.element.id, { layout: rotate(model.external_grids?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "transformer": return { ...model, transformers: patchItem(model.transformers, selected.element.id, { layout: rotate(model.transformers?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "load": return { ...model, loads: patchItem(model.loads, selected.element.id, { layout: rotate(model.loads?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "pv": return { ...model, static_generators: patchItem(model.static_generators, selected.element.id, { layout: rotate(model.static_generators?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "generator": return { ...model, generators: patchItem(model.generators, selected.element.id, { layout: rotate(model.generators?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "storage": return { ...model, storages: patchItem(model.storages, selected.element.id, { layout: rotate(model.storages?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "shunt": return { ...model, shunts: patchItem(model.shunts, selected.element.id, { layout: rotate(model.shunts?.find((item) => item.id === selected.element.id)?.layout) }) };
+        case "line":
+        case "switch": return model;
+      }
+    });
+  }, [selected, updateGrid]);
+
+  const removeSelected = useCallback(() => {
+    if (selectedId) {
+      updateGrid((model) => deleteElement(model, selectedId));
+      log("info", `Removed ${selected?.element.id ?? selectedId}.`);
+      select(null);
+    }
+  }, [log, select, selected, selectedId, updateGrid]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      const editing = target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
+      else if (modifier && event.key.toLowerCase() === "k") { event.preventDefault(); setCommandOpen((open) => !open); }
+      else if (modifier && event.key.toLowerCase() === "z") { event.preventDefault(); undo(); }
+      else if (modifier && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); }
+      else if (!editing && event.key === "F5") { event.preventDefault(); void runStudy("load-flow"); }
+      else if (!editing && event.key === "F6") { event.preventDefault(); void runStudy("short-circuit"); }
+      else if (!editing && event.key === "Delete") { event.preventDefault(); removeSelected(); }
+      else if (!editing && event.key.toLowerCase() === "r") { rotateSelected(); }
+      else if (event.key === "Escape") setCommandOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [redo, removeSelected, rotateSelected, runStudy, save, undo]);
+
+  const loadFile = async (file: File) => {
+    try {
+      const parsed = JSON.parse(await file.text()) as Grid;
+      if (!parsed || typeof parsed.id !== "string" || !Array.isArray(parsed.buses)) throw new Error("Not a VoltGrid file: expected an id and buses array.");
+      replaceGrid(parsed);
+      select(null);
+      log("success", `${file.name} opened.`);
+    } catch (error) {
+      log("error", `Could not open file: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const loadBenchmark = async (name: string) => {
+    try {
+      const response = await fetch(`${apiUrl}/benchmarks/${name}`);
+      if (!response.ok) throw new Error(`Benchmark request returned HTTP ${response.status}`);
+      replaceGrid(await response.json() as Grid);
+      select(null);
+      log("success", `Loaded ${name} benchmark.`);
+    } catch (error) {
+      log("error", `Could not load benchmark: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const resultRows = useMemo(() => {
+    if (!results) return [];
+    const rows: ResultRow[] = resultKind === "short_circuit"
+      ? Object.entries(results.short_circuit ?? {}).map(([id, value]) => ({ id, type: "Bus · SC", values: [`${value.ikss_ka.toFixed(2)} kA`, value.ip_ka == null ? "—" : `${value.ip_ka.toFixed(2)} kA`] }))
+      : [
+          ...Object.entries(results.buses ?? {}).map(([id, value]) => ({ id, type: "Bus", values: [`${value.vm_pu.toFixed(3)} p.u.`, `${value.p_mw?.toFixed(3) ?? "—"} MW`] })),
+          ...Object.entries(results.lines ?? {}).map(([id, value]) => ({ id, type: "Line", values: [`${value.loading_percent.toFixed(1)}%`, `${value.i_ka.toFixed(3)} kA`] })),
+          ...Object.entries(results.transformers ?? {}).map(([id, value]) => ({ id, type: "Transformer", values: [`${value.loading_percent.toFixed(1)}%`, `${value.i_ka.toFixed(3)} kA`] })),
+        ];
+    return [...rows].sort((a, b) => {
+      const left = sortKey === "type" ? a.type : sortKey === "value" ? a.values[0] : a.id;
+      const right = sortKey === "type" ? b.type : sortKey === "value" ? b.values[0] : b.id;
+      return left.localeCompare(right, undefined, { numeric: true }) * (sortAscending ? 1 : -1);
+    });
+  }, [results, resultKind, sortAscending, sortKey]);
+
+  const violations = results?.violations ?? [];
+  const packId = grid.standards_pack?.id ?? packs[0].id;
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand"><span className="brand-mark">V</span><strong>VoltEngine</strong><span className="crumb">/ SLD Editor</span></div>
+        <div className="top-actions">
+          <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>▶ Run Load Flow <kbd>F5</kbd></button>
+          <button className="secondary-button" disabled={busy} onClick={() => void runStudy("short-circuit")}>⚡ Short Circuit <kbd>F6</kbd></button>
+          <select className="pack-select" aria-label="Standards pack" value={packId} onChange={(event) => {
+            const pack = packs.find((item) => item.id === event.target.value);
+            if (pack) updateGrid((model) => ({ ...model, standards_pack: { id: pack.id, version: "1.0.0" }, frequency_hz: pack.frequency }));
+          }}>{packs.map((pack) => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select>
+          <span className={`solver-pill ${solverOnline ? "online" : "offline"}`}><i />{solverOnline ? "Solver online" : "Solver offline"}</span>
+          <button className="quiet-button" onClick={() => fileInput.current?.click()}>Open</button>
+          <button className="quiet-button" onClick={save}>Save</button>
+          <input ref={fileInput} hidden type="file" accept=".json,.volt.json" onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void loadFile(file);
+            event.currentTarget.value = "";
+          }} />
+          <details className="benchmark-menu"><summary>Benchmarks ▾</summary><div className="menu-popover">{benchmarks.map((name) => <button key={name} onClick={() => void loadBenchmark(name)}>{name}</button>)}</div></details>
+        </div>
+      </header>
+      <div className="workspace">
+        <aside className="left-panel">
+          <section className="project-card">
+            <div className="eyebrow">PROJECT</div>
+            <div className="project-name">{grid.name || grid.id}</div>
+            <div className="project-meta">{grid.frequency_hz ?? 50} Hz <span>·</span> {grid.sn_mva ?? 100} MVA base</div>
+            <div className="count-grid">{[
+              ["Buses", grid.buses?.length], ["Branches", (grid.lines?.length ?? 0) + (grid.transformers?.length ?? 0)],
+              ["Loads", grid.loads?.length], ["Sources", (grid.external_grids?.length ?? 0) + (grid.generators?.length ?? 0) + (grid.static_generators?.length ?? 0)],
+            ].map(([label, count]) => <div key={label}><b>{count ?? 0}</b><span>{label}</span></div>)}</div>
+          </section>
+          <section className="palette-section">
+            <div className="section-heading"><span>IEC 60617 SYMBOLS</span><span className="eyebrow">DRAG TO CANVAS</span></div>
+            <div className="palette-grid">{palette.map(({ kind, label }) => <button className="palette-item" key={kind} draggable onDragStart={(event) => {
+              event.dataTransfer.setData("application/voltengine-element", kind);
+              event.dataTransfer.effectAllowed = "move";
+            }} onClick={() => addElement(kind)} title={`Click or drag to add ${label}`}>
+              <span className={`symbol-frame symbol-${kind}`}><SymbolIcon kind={kind} size={32} /></span><span>{label}</span>
+            </button>)}</div>
+          </section>
+          <div className="sidebar-footer">VoltGrid v1.0 · Autosaved in memory</div>
+        </aside>
+        <main className="center-panel">
+          <div className="canvas-title"><span>Single-Line Diagram</span><span>{grid.buses?.length ?? 0} buses · {grid.lines?.length ?? 0} lines</span></div>
+          <ReactFlowProvider><SldCanvas onDropElement={addElement} /></ReactFlowProvider>
+          <div className="canvas-legend"><span><i className="legend-dot normal-dot" />Normal</span><span><i className="legend-dot warning-dot" />Warning</span><span><i className="legend-dot critical-dot" />Critical</span></div>
+        </main>
+        <aside className="right-panel">
+          <div className="panel-title">Inspector <span>{selected ? selected.element.id : "No selection"}</span></div>
+          {selected ? <div className="inspector-content">
+            <div className="selected-card"><span className={`symbol-frame symbol-${selected.kind}`}><SymbolIcon kind={selected.kind} size={34} /></span><div><b>{elementName(selected.element)}</b><small>{selected.kind.replace("_", " ")} · {selected.element.id}</small></div></div>
+            <div className="property-list">{properties.map((spec) => {
+              const chooseBus = ["bus", "from_bus", "to_bus", "hv_bus", "lv_bus"].includes(spec.key);
+              const isBoolean = typeof spec.value === "boolean";
+              return <label className="property-field" key={spec.key}><span>{spec.label}{spec.unit && <small>{spec.unit}</small>}</span>
+                {chooseBus ? <select value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))}>{busChoices.map((id) => <option key={id} value={id}>{id}</option>)}</select>
+                  : isBoolean ? <select value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))}><option value="true">Closed</option><option value="false">Open</option></select>
+                    : <div className="input-unit"><input type={typeof spec.value === "number" ? "number" : "text"} step="any" value={String(spec.value)} onChange={(event) => updateGrid((model) => updateProperty(model, selected.kind, selected.element.id, spec.key, event.target.value))} /><small>{spec.unit}</small></div>}
+              </label>;
+            })}</div>
+            <button className="inspector-action" onClick={rotateSelected}>Rotate symbol <kbd>R</kbd></button>
+            <button className="delete-button" onClick={removeSelected}>Delete element <kbd>Del</kbd></button>
+          </div> : <div className="empty-inspector"><span>◇</span><b>Select an element</b><p>Choose an equipment symbol on the diagram to inspect and edit its properties.</p></div>}
+        </aside>
+      </div>
+      <section className="bottom-drawer">
+        <div className="drawer-tabs">{(["Results", "Problems", "Console"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}</button>)}
+          <span className={`study-status ${results?.converged ? "good" : results ? "bad" : ""}`}>{results ? `${resultKind === "load_flow" ? "Load flow" : "Short circuit"} ${results.converged ? "converged" : "not converged"} · ${results.elapsed_ms ?? "—"} ms` : "No study results"}</span>
+          {results && (results.pack_id || results.pack_version) && <span className="study-pack">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ")}</span>}
+        </div>
+        <div className="drawer-content">
+          {activeTab === "Results" && <div className="results-table-wrap"><table><thead><tr>{[["type", "Element"], ["id", "ID"], ["value", resultKind === "short_circuit" ? "Ik''" : "Value"], ["extra", resultKind === "short_circuit" ? "Ip" : "Current"]].map(([key, title]) => <th key={key} onClick={() => {
+            if (key !== "extra") { setSortAscending(sortKey === key ? !sortAscending : true); setSortKey(key); }
+          }}>{title}{sortKey === key ? sortAscending ? " ↑" : " ↓" : ""}</th>)}</tr></thead><tbody>
+              {resultRows.map((row) => <tr key={`${row.type}-${row.id}`} onClick={() => select(row.id)}><td>{row.type}</td><td className="mono">{row.id}</td><td className="mono">{row.values[0]}</td><td className="mono">{row.values[1]}</td></tr>)}
+              {!results && <tr><td colSpan={4} className="empty-row">Run a study to see bus voltages, branch loading and short-circuit current.</td></tr>}
+              {results && resultRows.length === 0 && <tr><td colSpan={4} className="empty-row">The solver returned no result rows.</td></tr>}
+            </tbody></table></div>}
+          {activeTab === "Problems" && <div className="problem-list">{violations.length ? violations.map((problem, index) => <button key={`${problem.element}-${problem.rule}-${index}`} className={`problem-row ${problem.severity}`} onClick={() => select(problem.element)}><span className="problem-level">{problem.severity}</span><b>{problem.element}</b><span>{problem.message}</span></button>) : <div className="drawer-empty">{results ? "No violations reported." : "Run a study to inspect standards violations."}</div>}</div>}
+          {activeTab === "Console" && <div className="console-list">{logs.map((entry, index) => <div className={`console-line ${entry.level}`} key={`${entry.time}-${index}`}><time>{entry.time}</time><span>{entry.text}</span></div>)}</div>}
+        </div>
+      </section>
+      {commandOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}><div className="command-dialog"><div className="command-title">Command palette <kbd>Ctrl K</kbd></div>
+        <button onClick={() => { setCommandOpen(false); void runStudy("load-flow"); }}>▶ Run Load Flow <kbd>F5</kbd></button>
+        <button onClick={() => { setCommandOpen(false); void runStudy("short-circuit"); }}>⚡ Run Short Circuit <kbd>F6</kbd></button>
+        <button onClick={() => { setCommandOpen(false); save(); }}>Save VoltGrid <kbd>Ctrl S</kbd></button>
+        <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
+        <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>
+      </div></div>}
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<App />);
