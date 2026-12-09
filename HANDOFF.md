@@ -19,7 +19,7 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 ## 2. Hard rules (from the owner)
 
 1. **Claude is the "general"**: split work, delegate to other AIs, review, integrate. Playbook: `C:\Users\rashe\Documents\prompts\orchestration\PLAYBOOK.md`; log results in `SCORECARD.md` next to it.
-2. **Coding routing:** Antigravity first → but its MCP is **broken here** (`agy` binary not installed at `%LOCALAPPDATA%\agy\bin`; only the Antigravity IDE is installed). So use **ChatGPT (`ask_chatgpt`, Codex)** for Python/core and **Copilot (`ask_copilot`)** for the web app. Kimi/Mistral are manual relays only.
+2. **Coding routing:** Antigravity first (`ask_antigravity`, gemini-4-hydrogen for everyday code). It failed in session 1 ("agy not found") but **works again as of 2026-12-09** (ping OK). Fallbacks that built the current code: **ChatGPT (`ask_chatgpt`, Codex)** for Python/core, **Copilot (`ask_copilot`)** for the web app. Kimi/Mistral are manual relays only.
 3. **The lead (not the delegate) commits.** Delegates are told "Do NOT git commit". Review every delegated diff and run the tests before committing.
 4. **VoltGrid v1.0 is FROZEN**: `core/src/voltengine/cgm/models.py` + `standards/schemas/voltgrid.v1.schema.json`. Don't rename/remove fields; minimal bug fixes only, and list them in the commit message.
 5. GitHub issues taken → assign `princekhan7748`. (No GitHub remote exists yet for this repo.)
