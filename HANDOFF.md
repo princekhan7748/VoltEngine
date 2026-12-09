@@ -13,6 +13,7 @@ An open-source, local-first **power-systems IDE** (a modern open ETAP). The user
 - Full product spec: `docs/VoltEngine_Execution_Plan_Features_UI-UX_Specification.md` (900 KB because of inline base64 images — skip them). Treat the **"Global"** version of the plan as current (Bangladesh = one pack among several).
 - Pack spec: `docs/03_Tech_Stack_and_Components/04_Standards_Pack_Repository_Schema_Spec.md`
 - Roadmap: `docs/05_Business_and_Roadmap/`
+- **Competitor benchmark — PSS®E 36.7** (owner has it installed + licensed at `C:\Program Files\PTI\PSSE36\36.7`, manuals in `DOCS\`, Python API `PSSPY313/314`, example cases in `EXAMPLE\`): `docs/research/psse-feature-benchmark.md` — capability map, priority list, and a plan to use PSS/E as a validation oracle. Never commit PSS/E files/manuals into the repo.
 - UI mockups: `docs/ui-mockups/*.jpg`
 - Source of the docs: owner's Google Drive folder `1SSymtWJpKLxSdv3kXTIsBDbsnWWt4u3s` (already downloaded; no need to refetch).
 
