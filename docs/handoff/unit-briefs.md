@@ -202,3 +202,42 @@ DELIVERABLES:
 
 DEFINITION OF DONE: `.venv\Scripts\python -m pytest core -q -p no:cacheprovider` passes (test_packs.py may belong to the other unit; ignore it if it is in progress). Report SHORT (<= 25 lines): files, test summary line (paste it), parity max deviations observed, SC values observed for the example, any limitation. If anything is ambiguous, state your assumption and continue.
 ````
+
+---
+
+## Brief 9: ask_antigravity — Unit D, Tauri v2 desktop shell (2026-12-09)
+
+````text
+IMPORTANT: You ARE the delegated worker for this task. Do the work yourself; do not delegate onward. Keep working until the definition of done is met.
+
+ROLE: Senior desktop engineer (Tauri v2, Rust, TypeScript/React 19, Python packaging with PyInstaller), on Windows 11.
+
+MISSION: Turn VoltEngine into an OFFLINE DESKTOP APP. VoltEngine is an open-source power-systems IDE (a modern ETAP). Product decision: it ships as a Tauri v2 desktop app wrapping the existing React UI (apps/web), with the existing Python FastAPI solver running as a local sidecar process. No internet needed at runtime.
+
+READ FIRST: HANDOFF.md (repo root) sections 3-6; apps/web/src/main.tsx (API base is `import.meta.env.VITE_API_URL || "http://127.0.0.1:8765"` at line ~29; Open/Save buttons, Ctrl+S); core/src/voltengine/api/app.py (`main()` runs uvicorn on 127.0.0.1, port from env VOLTENGINE_PORT); core/src/voltengine/packs/loader.py (pack root from env VOLTENGINE_STANDARDS, else repo standards/). Repo: C:\Users\rashe\Documents\voltengine. Toolchain: rustc 1.100 stable-msvc, VS Build Tools 2026, Node 24/npm 11, Python venv at .venv (3.12, core installed editable; pip install pyinstaller into it).
+
+DELIVERABLES:
+1. apps/desktop/ : package.json (devDependency @tauri-apps/cli v2; scripts "tauri", "dev" = tauri dev, "build" = tauri build, "sidecar" = build the Python sidecar) and src-tauri/ (Cargo.toml, tauri.conf.json, build.rs, src/main.rs + lib.rs, capabilities/default.json, icons/).
+   - tauri.conf.json: productName "VoltEngine", identifier "org.voltengine.app", window 1440x900 min 1100x700, title "VoltEngine". build.devUrl http://localhost:5173, frontendDist ../../web/dist, beforeDevCommand / beforeBuildCommand run apps/web's dev/build. bundle targets ["nsis"], externalBin ["binaries/voltengine-api"], resources: the repo's standards/packs directory and standards/registry.json (bundled read-only). CSP that allows connect-src to http://127.0.0.1:* only.
+   - Icons: make a simple original lightning-bolt-on-dark-square SVG (#0F172A bg, #10B981 bolt) and generate all sizes with `tauri icon`.
+2. Sidecar lifecycle in Rust:
+   - On setup, pick a free port (bind TcpListener to 127.0.0.1:0, read the port, drop it).
+   - Release build: spawn the bundled sidecar `voltengine-api` via tauri-plugin-shell with env VOLTENGINE_PORT=<port> and VOLTENGINE_STANDARDS=<resource dir>/standards (or wherever resources land; verify the real path).
+   - Debug build (`tauri dev`): spawn <repo>/.venv/Scripts/python.exe -m voltengine.api.app (add `if __name__ == "__main__": main()` to app.py if missing - the ONLY core change allowed) with the same env, so devs don't need to rebuild the sidecar.
+   - Expose a command `api_base_url() -> String` ("http://127.0.0.1:<port>"). Log sidecar stdout/stderr to the Tauri log. Kill the child on app exit (RunEvent::Exit / ExitRequested) - no orphan python processes. If the sidecar dies, emit an event the UI shows in the Console tab.
+3. Sidecar build: apps/desktop/scripts/build-sidecar.ps1 - PyInstaller --onefile from a small entry script (apps/desktop/sidecar/entry.py calling voltengine.api.app.main), collect pandapower/pandas/scipy/numpy data & hidden imports as needed (pandapower needs its package data and std_types), exclude matplotlib/IPython/tkinter if unused to keep size down. Output renamed to apps/desktop/src-tauri/binaries/voltengine-api-x86_64-pc-windows-msvc.exe (Tauri's target-triple naming; get the triple from `rustc -vV`). Add binaries/ and target/ to .gitignore (do not commit the exe). Smoke-test the exe: run it with VOLTENGINE_PORT=8799 and VOLTENGINE_STANDARDS, GET /health and POST /studies/load-flow with examples/factory_substation.volt.json and pack_id "pack-iec-global" must succeed.
+4. Web app integration (apps/web, keep it working in a plain browser too):
+   - src/platform.ts: isTauri() (window.__TAURI_INTERNALS__), getApiBase() (Tauri -> invoke("api_base_url"); browser -> VITE_API_URL or http://127.0.0.1:8765), openGridFile()/saveGridFile(grid, path?) using @tauri-apps/plugin-dialog + @tauri-apps/plugin-fs in Tauri (filters: VoltGrid *.volt.json / *.json), and the existing browser download/upload behaviour otherwise.
+   - main.tsx: use getApiBase(); while the sidecar starts, poll /health and show status pill "Starting solver…", then "Solver ready". Ctrl+O open, Ctrl+S save (to current path, or Save As if none), Ctrl+Shift+S save as. Track current file path and dirty flag; window title "<file name>[*] — VoltEngine".
+   - Keep `npm run lint`, `npm test`, `npm run build` green; add vitest for platform.ts browser fallbacks.
+5. docs: apps/desktop/README.md (prereqs, `npm run sidecar`, `npm run dev`, `npm run build`, where the installer lands, troubleshooting) and update the root README quick start with the desktop section.
+
+CONSTRAINTS: Don't touch standards/, core/ (except the one __main__ guard), examples/. Do NOT git commit. Tauri v2 APIs only (not v1). Minimal capability permissions (dialog open/save, fs read/write limited to user-chosen files, shell sidecar execute for voltengine-api only). No telemetry, no network at runtime besides 127.0.0.1.
+
+DEFINITION OF DONE (paste the final lines of each):
+- `npm run sidecar` builds the exe and its smoke test passes.
+- `npm run build` in apps/desktop produces an NSIS installer (give its path and size, and the sidecar exe size).
+- Launching the built app (the exe in src-tauri/target/release) starts the sidecar on a free port; the example grid loads; a load flow returns results; closing the app leaves no voltengine-api / python process running (check with tasklist).
+- apps/web: lint, test, build pass. `.venv\Scripts\python -m pytest core -q -p no:cacheprovider` still passes.
+FINAL MESSAGE (<= 30 lines): files created, the commands and their results, sizes, anything not verified, known limitations.
+````

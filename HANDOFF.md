@@ -94,9 +94,13 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 
 ## 7. Next steps (in order)
 
-1. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a Playwright/vitest check that the Problems tab lists it.
-2. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; Tauri v2 shell; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
-3. Fix the 33 kV cable data in pack-iec-global.
+> **Product form (owner confirmed 2026-12-09):** VoltEngine is an **offline desktop app**: Tauri v2 shell wrapping the React UI, with the Python FastAPI solver as a local sidecar process. The browser is only a dev/test harness (and a possible later cloud edition). Don't build it as a hosted web app.
+
+1. **🚧 IN PROGRESS — Unit D: Tauri v2 desktop shell (roadmap M2)**, delegated to Antigravity, brief = `docs/handoff/unit-briefs.md` "Brief 9". Scope: `apps/desktop/src-tauri` wrapping `apps/web`; Python API frozen with PyInstaller as a Tauri sidecar on a free localhost port; native open/save of `.volt.json`; Windows NSIS installer. Check its state with `git status apps/desktop` before redoing anything.
+2. Rest of M2: Git versioning of the project folder, Standards Pack switcher/manager.
+3. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a check that the Problems tab lists it.
+4. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
+5. Fix the 33 kV cable data in pack-iec-global.
 
 ## 8. Log  ← APPEND HERE (newest last)
 
