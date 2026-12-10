@@ -2,7 +2,10 @@
 
 Implements JSON-RPC 2.0 over newline-delimited stdin/stdout.
 Methods: initialize, notifications/initialized, ping, tools/list, tools/call.
-Tools: list_packs, run_load_flow, run_short_circuit, generate_bom, export_compliance_report.
+Tools: list_packs, run_load_flow, run_short_circuit, generate_bom,
+export_compliance_report, check_model, run_contingency, run_time_series,
+run_opf, pv_curve, qv_curve, run_dynamics, harmonic_scan, motor_starting,
+arc_flash, breaker_duty.
 """
 
 from __future__ import annotations
@@ -15,6 +18,16 @@ from voltengine.cgm.models import VoltGrid
 from voltengine.packs.loader import list_packs as _list_packs, load_pack, DEFAULT_STANDARDS
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
 from voltengine.reporting import generate_bom, render_compliance_report
+from voltengine.checks.model_check import check_model
+from voltengine.checks.arc_flash import arc_flash_at_buses
+from voltengine.checks.harmonics import harmonic_scan
+from voltengine.checks.motor_start import motor_starting_at_bus
+from voltengine.reporting.duty import breaker_duty_table
+from voltengine.solvers.contingency import run_contingencies
+from voltengine.solvers.timeseries import run_time_series
+from voltengine.solvers.opf import run_opf
+from voltengine.solvers.curves import pv_curve, qv_curve
+from voltengine.solvers.dynamics import simulate_transient_stability
 
 
 PROTOCOL_VERSION = "2024-11-05"
@@ -49,6 +62,7 @@ TOOLS = [
                 "pack_id": {"type": "string", "description": "Standards pack ID (optional)"},
                 "fault": {"type": "string", "enum": ["3ph", "1ph", "2ph"], "default": "3ph"},
                 "case": {"type": "string", "enum": ["max", "min"], "default": "max"},
+                "standard": {"type": "string", "description": "e.g. IEC/ANSI (optional)"},
             },
             "required": ["grid"],
         },
@@ -74,6 +88,155 @@ TOOLS = [
             "properties": {
                 "grid": {"type": "object", "description": "VoltGrid object"},
                 "pack_id": {"type": "string", "description": "Standards pack ID (optional)"},
+            },
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "check_model",
+        "description": "PSS/E-style model data check (islands, dangling refs, bad params)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"grid": {"type": "object", "description": "VoltGrid object"}},
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "run_contingency",
+        "description": "N-1 contingency analysis (element outages vs base case)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "pack_id": {"type": "string", "description": "Standards pack ID (optional)"},
+                "element_ids": {"type": "array", "items": {"type": "string"}},
+                "max_cases": {"type": "integer", "default": 100},
+            },
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "run_time_series",
+        "description": "Load flow over a list of scaling snapshots (profiles)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "snapshots": {"type": "array", "items": {"type": "object"}},
+                "pack_id": {"type": "string", "description": "Standards pack ID (optional)"},
+            },
+            "required": ["grid", "snapshots"],
+        },
+    },
+    {
+        "name": "run_opf",
+        "description": "Optimal power flow (cost-minimised dispatch)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "costs": {"type": "object", "description": "Per-generator costs (optional)"},
+            },
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "pv_curve",
+        "description": "PV curve: load scaling to voltage collapse (nose factor)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "pack_id": {"type": "string", "description": "Standards pack ID (optional)"},
+                "step": {"type": "number", "default": 0.1},
+                "max_factor": {"type": "number", "default": 3.0},
+            },
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "qv_curve",
+        "description": "QV curve: bus voltage vs capacitive injection (Mvar)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "bus_id": {"type": "string"},
+                "q_mvar_points": {"type": "array", "items": {"type": "number"}},
+            },
+            "required": ["grid", "bus_id", "q_mvar_points"],
+        },
+    },
+    {
+        "name": "run_dynamics",
+        "description": "Classical-model transient stability (swing equations, fault events)",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "machine_params": {"type": "object"},
+                "events": {"type": "array", "items": {"type": "object"}},
+                "t_end_s": {"type": "number", "default": 3.0},
+                "dt_s": {"type": "number", "default": 0.005},
+                "fault_impedance_pu": {"type": "number", "default": 0.05},
+            },
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "harmonic_scan",
+        "description": "Harmonic frequency scan: {bus: {order: current_A}} -> THD",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "injections": {"type": "object"},
+                "case": {"type": "string", "default": "max"},
+            },
+            "required": ["grid", "injections"],
+        },
+    },
+    {
+        "name": "motor_starting",
+        "description": "Motor starting voltage dip at a bus",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "bus_id": {"type": "string"},
+                "motor_kva": {"type": "number"},
+                "fault": {"type": "string", "default": "3ph"},
+                "case": {"type": "string", "default": "max"},
+                "standard": {"type": "string"},
+            },
+            "required": ["grid", "bus_id", "motor_kva"],
+        },
+    },
+    {
+        "name": "arc_flash",
+        "description": "IEEE 1584 (2002 model) incident-energy estimate per bus",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "case": {"type": "string", "default": "max"},
+                "standard": {"type": "string"},
+                "default_time_s": {"type": "number", "default": 0.2},
+            },
+            "required": ["grid"],
+        },
+    },
+    {
+        "name": "breaker_duty",
+        "description": "Breaker duty table from a short-circuit run",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "fault": {"type": "string", "default": "3ph"},
+                "case": {"type": "string", "default": "max"},
+                "standard": {"type": "string"},
+                "margin_percent": {"type": "number", "default": 10.0},
             },
             "required": ["grid"],
         },
@@ -135,7 +298,7 @@ def handle_run_short_circuit(args: dict[str, Any]) -> dict[str, Any]:
     pack = _resolve_pack(args.get("pack_id"), grid)
     fault = args.get("fault", "3ph")
     case = args.get("case", "max")
-    result = run_short_circuit(grid, rules=pack.rules, fault=fault, case=case)
+    result = run_short_circuit(grid, rules=pack.rules, fault=fault, case=case, standard=args.get("standard"))
     return result.model_dump()
 
 
@@ -153,12 +316,132 @@ def handle_export_compliance_report(args: dict[str, Any]) -> dict[str, Any]:
     return {"html": html}
 
 
+def handle_check_model(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    return {"violations": [v.model_dump(mode="json") for v in check_model(grid)]}
+
+
+def handle_run_contingency(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    pack = _resolve_pack(args.get("pack_id"), grid)
+    return run_contingencies(
+        grid, rules=pack.rules,
+        element_ids=args.get("element_ids"),
+        max_cases=int(args.get("max_cases", 100)),
+    )
+
+
+def handle_run_time_series(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    pack = _resolve_pack(args.get("pack_id"), grid)
+    return run_time_series(grid, args["snapshots"], rules=pack.rules)
+
+
+def handle_run_opf(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    result = run_opf(grid, costs=args.get("costs"))
+    load_flow = result.get("load_flow")
+    if load_flow is not None:
+        result = {**result, "load_flow": load_flow.model_dump(mode="json")}
+    return result
+
+
+def handle_pv_curve(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    pack = _resolve_pack(args.get("pack_id"), grid)
+    return pv_curve(
+        grid, rules=pack.rules,
+        step=float(args.get("step", 0.1)),
+        max_factor=float(args.get("max_factor", 3.0)),
+    )
+
+
+def handle_qv_curve(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    return qv_curve(grid, args["bus_id"], args["q_mvar_points"])
+
+
+def handle_run_dynamics(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    return simulate_transient_stability(
+        grid,
+        machine_params=args.get("machine_params"),
+        events=args.get("events"),
+        t_end_s=float(args.get("t_end_s", 3.0)),
+        dt_s=float(args.get("dt_s", 0.005)),
+        fault_impedance_pu=float(args.get("fault_impedance_pu", 0.05)),
+    )
+
+
+def handle_harmonic_scan(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    injections = {
+        bus: {int(order): float(amps) for order, amps in per_bus.items()}
+        for bus, per_bus in (args.get("injections") or {}).items()
+    }
+    return harmonic_scan(grid, injections, case=args.get("case", "max"))
+
+
+def _run_sc_for_check(grid: VoltGrid, args: dict[str, Any]):
+    sc = run_short_circuit(
+        grid,
+        fault=args.get("fault", "3ph"),
+        case=args.get("case", "max"),
+        standard=args.get("standard"),
+    )
+    if not sc.converged:
+        raise ValueError(f"Short circuit did not converge: {sc.messages}")
+    return sc
+
+
+def handle_motor_starting(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    sc = _run_sc_for_check(grid, args)
+    return motor_starting_at_bus(
+        grid, sc, args["bus_id"], float(args["motor_kva"]),
+        start_multiple=float(args.get("start_multiple", 6.0)),
+        start_pf=float(args.get("start_pf", 0.3)),
+        source_xr=float(args.get("source_xr", 7.0)),
+    )
+
+
+def handle_arc_flash(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    sc = _run_sc_for_check(grid, {**args, "fault": "3ph"})
+    rows = arc_flash_at_buses(
+        grid, sc,
+        clearing_times=args.get("clearing_times"),
+        default_time_s=float(args.get("default_time_s", 0.2)),
+    )
+    return {"rows": rows}
+
+
+def handle_breaker_duty(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    sc = _run_sc_for_check(grid, args)
+    rows = breaker_duty_table(
+        grid, sc, margin_percent=float(args.get("margin_percent", 10.0))
+    )
+    return {"rows": rows, "solver": sc.solver}
+
+
 TOOL_HANDLERS = {
     "list_packs": handle_list_packs,
     "run_load_flow": handle_run_load_flow,
     "run_short_circuit": handle_run_short_circuit,
     "generate_bom": handle_generate_bom,
     "export_compliance_report": handle_export_compliance_report,
+    "check_model": handle_check_model,
+    "run_contingency": handle_run_contingency,
+    "run_time_series": handle_run_time_series,
+    "run_opf": handle_run_opf,
+    "pv_curve": handle_pv_curve,
+    "qv_curve": handle_qv_curve,
+    "run_dynamics": handle_run_dynamics,
+    "harmonic_scan": handle_harmonic_scan,
+    "motor_starting": handle_motor_starting,
+    "arc_flash": handle_arc_flash,
+    "breaker_duty": handle_breaker_duty,
 }
 
 

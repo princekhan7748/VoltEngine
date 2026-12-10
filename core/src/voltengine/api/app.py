@@ -20,6 +20,22 @@ from voltengine.packs.loader import list_packs as _list_packs, load_pack
 from voltengine.packs.loader import DEFAULT_STANDARDS
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
 from voltengine.reporting import generate_bom, render_compliance_report, render_compliance_pdf
+from voltengine.checks.model_check import check_model
+from voltengine.checks.arc_flash import arc_flash_at_buses
+from voltengine.checks.harmonics import harmonic_scan
+from voltengine.checks.motor_start import motor_starting_at_bus
+from voltengine.reporting.duty import breaker_duty_table
+from voltengine.reporting.compare import compare_grids
+from voltengine.reporting.results_export import export_results_xlsx
+from voltengine.solvers.contingency import run_contingencies
+from voltengine.solvers.scaling import scale_grid
+from voltengine.solvers.areas import area_summary
+from voltengine.solvers.timeseries import run_time_series
+from voltengine.solvers.opf import run_opf
+from voltengine.solvers.curves import pv_curve, qv_curve
+from voltengine.solvers.dynamics import simulate_transient_stability
+from voltengine.solvers.raw_import import parse_raw_text
+from voltengine.solvers.layout import apply_layout, auto_layout
 from voltengine.project.gitversion import (
     GitUnavailableError,
     NotARepoError,
@@ -265,6 +281,276 @@ def compliance_report_pdf(payload: dict) -> Response:
         raise HTTPException(status_code=500, detail=f"PDF report generation failed: {exc}") from exc
 
     return Response(content=pdf_bytes, media_type="application/pdf")
+
+
+def _rules_for(payload: dict, grid: VoltGrid):
+    rules, _pack_id, _version = _study_pack(payload, grid)
+    return rules
+
+
+def _parse_grid(payload: dict) -> VoltGrid:
+    try:
+        return _grid(payload)
+    except (ValidationError, TypeError, ValueError) as exc:
+        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
+        raise HTTPException(status_code=400, detail={"errors": errors}) from exc
+
+
+@app.post("/checks/model")
+def model_check(payload: dict) -> dict:
+    """PSS/E-style data checking: islands, dangling refs, bad parameters."""
+    grid = _parse_grid(payload)
+    violations = check_model(grid)
+    return {"violations": [v.model_dump(mode="json") for v in violations]}
+
+
+@app.post("/studies/contingency")
+def contingency(payload: dict) -> dict:
+    """N-1 contingency analysis (element outages vs base case)."""
+    grid = _parse_grid(payload)
+    try:
+        return run_contingencies(
+            grid,
+            rules=_rules_for(payload, grid),
+            element_ids=payload.get("element_ids"),
+            kinds=tuple(payload.get("kinds") or ("line", "transformer", "generator", "static_generator")),
+            max_cases=int(payload.get("max_cases", 100)),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/time-series")
+def time_series(payload: dict) -> dict:
+    """Load flow over a list of scaling snapshots (profiles)."""
+    grid = _parse_grid(payload)
+    snapshots = payload.get("snapshots")
+    if not snapshots:
+        raise HTTPException(status_code=400, detail="snapshots is required")
+    try:
+        return run_time_series(grid, snapshots, rules=_rules_for(payload, grid))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/opf")
+def opf(payload: dict) -> dict:
+    """Optimal power flow (cost-minimised dispatch)."""
+    grid = _parse_grid(payload)
+    result = run_opf(grid, costs=payload.get("costs"))
+    load_flow = result.get("load_flow")
+    if load_flow is not None:
+        result = {**result, "load_flow": load_flow.model_dump(mode="json")}
+    return result
+
+
+@app.post("/studies/pv-curve")
+def pv_curve_endpoint(payload: dict) -> dict:
+    """PV curve: load scaling to voltage collapse (nose factor)."""
+    grid = _parse_grid(payload)
+    return pv_curve(
+        grid,
+        rules=_rules_for(payload, grid),
+        start=float(payload.get("start", 1.0)),
+        step=float(payload.get("step", 0.1)),
+        max_factor=float(payload.get("max_factor", 3.0)),
+    )
+
+
+@app.post("/studies/qv-curve")
+def qv_curve_endpoint(payload: dict) -> dict:
+    """QV curve: bus voltage vs capacitive injection (Mvar)."""
+    grid = _parse_grid(payload)
+    try:
+        return qv_curve(grid, payload["bus_id"], payload["q_mvar_points"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/dynamics")
+def dynamics(payload: dict) -> dict:
+    """Classical-model transient stability (swing equations, fault events)."""
+    grid = _parse_grid(payload)
+    return simulate_transient_stability(
+        grid,
+        machine_params=payload.get("machine_params"),
+        events=payload.get("events"),
+        t_end_s=float(payload.get("t_end_s", 3.0)),
+        dt_s=float(payload.get("dt_s", 0.005)),
+        fault_impedance_pu=float(payload.get("fault_impedance_pu", 0.05)),
+    )
+
+
+@app.post("/checks/harmonics")
+def harmonics(payload: dict) -> dict:
+    """Harmonic frequency scan: {bus: {order: current_A}} injections -> THD."""
+    grid = _parse_grid(payload)
+    raw = payload.get("injections") or {}
+    injections = {
+        bus: {int(order): float(amps) for order, amps in per_bus.items()}
+        for bus, per_bus in raw.items()
+    }
+    try:
+        return harmonic_scan(grid, injections, case=payload.get("case", "max"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/checks/motor-start")
+def motor_start(payload: dict) -> dict:
+    """Motor starting voltage dip at a bus (short-circuit duty computed here)."""
+    grid = _parse_grid(payload)
+    sc = run_short_circuit(
+        grid,
+        fault=payload.get("fault", "3ph"),
+        case=payload.get("case", "max"),
+        standard=payload.get("standard"),
+    )
+    if not sc.converged:
+        raise HTTPException(status_code=400, detail={"errors": sc.messages})
+    try:
+        return motor_starting_at_bus(
+            grid, sc, payload["bus_id"], float(payload["motor_kva"]),
+            start_multiple=float(payload.get("start_multiple", 6.0)),
+            start_pf=float(payload.get("start_pf", 0.3)),
+            source_xr=float(payload.get("source_xr", 7.0)),
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/checks/arc-flash")
+def arc_flash(payload: dict) -> dict:
+    """IEEE 1584 (2002 model) incident-energy estimate per bus."""
+    grid = _parse_grid(payload)
+    sc = run_short_circuit(
+        grid,
+        fault="3ph",
+        case=payload.get("case", "max"),
+        standard=payload.get("standard"),
+    )
+    if not sc.converged:
+        raise HTTPException(status_code=400, detail={"errors": sc.messages})
+    rows = arc_flash_at_buses(
+        grid, sc,
+        clearing_times=payload.get("clearing_times"),
+        default_time_s=float(payload.get("default_time_s", 0.2)),
+    )
+    return {"rows": rows}
+
+
+@app.post("/report/duty")
+def duty_table(payload: dict) -> dict:
+    """Breaker duty table from a short-circuit run."""
+    grid = _parse_grid(payload)
+    sc = run_short_circuit(
+        grid,
+        fault=payload.get("fault", "3ph"),
+        case=payload.get("case", "max"),
+        standard=payload.get("standard"),
+    )
+    if not sc.converged:
+        raise HTTPException(status_code=400, detail={"errors": sc.messages})
+    rows = breaker_duty_table(
+        grid, sc, margin_percent=float(payload.get("margin_percent", 10.0))
+    )
+    return {"rows": rows, "solver": sc.solver}
+
+
+@app.post("/grid/scale")
+def scale(payload: dict) -> dict:
+    """Return a scaled copy of the grid (load/generation factors)."""
+    grid = _parse_grid(payload)
+    try:
+        scaled = scale_grid(
+            grid,
+            load_factor=float(payload.get("load_factor", 1.0)),
+            generation_factor=(
+                float(payload["generation_factor"])
+                if payload.get("generation_factor") is not None else None
+            ),
+            bus_ids=payload.get("bus_ids"),
+            element_ids=payload.get("element_ids"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return scaled.model_dump(mode="json")
+
+
+@app.post("/grid/areas")
+def areas(payload: dict) -> dict:
+    """Per-area load/generation/element totals (area = explicit bus list)."""
+    grid = _parse_grid(payload)
+    lf = run_load_flow(grid, rules=_rules_for(payload, grid))
+    try:
+        return area_summary(grid, lf, payload.get("areas") or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/grid/compare")
+def compare(payload: dict) -> dict:
+    """Element-by-element diff of two grids (layout excluded by default)."""
+    grid_a = _parse_grid(payload)
+    other = payload.get("other_grid")
+    if other is None:
+        raise HTTPException(status_code=400, detail="other_grid is required")
+    try:
+        grid_b = VoltGrid.model_validate(other)
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail={"errors": exc.errors()}) from exc
+    return compare_grids(
+        grid_a, grid_b,
+        ignore_layout=bool(payload.get("ignore_layout", True)),
+    )
+
+
+@app.post("/import/raw")
+def import_raw(payload: dict) -> dict:
+    """Import a PSS/E RAW case (subset) and auto-layout the diagram."""
+    text = payload.get("text")
+    if not text:
+        raise HTTPException(status_code=400, detail="text (RAW content) is required")
+    grid, report = parse_raw_text(text)
+    apply_layout(grid, auto_layout(grid))
+    return {
+        "grid": grid.model_dump(mode="json"),
+        "warnings": report.get("warnings", []),
+        "skipped_sections": {str(k): v for k, v in report.get("skipped_sections", {}).items()},
+    }
+
+
+@app.post("/results/export-xlsx")
+def export_xlsx(payload: dict) -> Response:
+    """Run studies and return results as an .xlsx workbook download."""
+    import tempfile
+    from pathlib import Path as _Path
+
+    grid = _parse_grid(payload)
+    rules = _rules_for(payload, grid)
+    wanted = payload.get("studies") or ["load_flow", "short_circuit"]
+    results: dict[str, Any] = {}
+    if "load_flow" in wanted:
+        results["load_flow"] = run_load_flow(grid, rules=rules)
+    if "short_circuit" in wanted:
+        results["short_circuit"] = run_short_circuit(
+            grid, rules=rules,
+            fault=payload.get("fault", "3ph"),
+            case=payload.get("case", "max"),
+            standard=payload.get("standard"),
+        )
+    tmp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+    tmp.close()
+    try:
+        export_results_xlsx(grid, results, tmp.name)
+        data = _Path(tmp.name).read_bytes()
+    finally:
+        _Path(tmp.name).unlink(missing_ok=True)
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="voltengine-results.xlsx"'},
+    )
 
 
 @app.get("/benchmarks/{name}")
