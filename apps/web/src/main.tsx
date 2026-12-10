@@ -29,6 +29,7 @@ import {
   projectFolderOf,
   type PackInfo,
 } from "./model/packs";
+import { MCP_TOOLS, type McpToolAction } from "./model/tools";
 import {
   formatWindowTitle,
   getApiBase,
@@ -60,7 +61,11 @@ type GitStatus = {
 };
 
 function downloadTextFile(fileName: string, text: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  downloadBlob(new Blob([text], { type: mime }), fileName);
+}
+
+function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = fileName;
@@ -472,6 +477,45 @@ function App() {
     }
   }, [grid, log, resolveApiBase]);
 
+  const exportReportPdf = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/report/compliance-pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.detail ?? `HTTP ${response.status}`);
+      }
+      downloadBlob(await response.blob(), "compliance-report.pdf");
+      log("success", "Compliance report downloaded (compliance-report.pdf).");
+    } catch (error) {
+      log("error", `PDF report failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
+  const runMcpTool = useCallback(async (action: McpToolAction) => {
+    log("info", `MCP tool ${action} invoked.`);
+    switch (action) {
+      case "list_packs": {
+        await refreshPacks();
+        for (const pack of packInfos) {
+          log("info", `${pack.id}${pack.version ? ` v${pack.version}` : ""}${pack.sha256 ? ` #${pack.sha256.slice(0, 8)}` : ""}${pack.currencies?.length ? ` · ${pack.currencies.join("/")}` : ""}`);
+        }
+        break;
+      }
+      case "run_load_flow": void runStudy("load-flow"); break;
+      case "run_short_circuit": void runStudy("short-circuit"); break;
+      case "generate_bom": void generateBom(); break;
+      case "export_compliance_report": void exportReport(); break;
+    }
+  }, [exportReport, generateBom, log, packInfos, refreshPacks, runStudy]);
+
   useEffect(() => {
     void setWindowTitle(formatWindowTitle(currentFileName, grid.id, dirty));
   }, [currentFileName, dirty, grid.id]);
@@ -693,6 +737,7 @@ function App() {
           }}>{packInfos.map((pack) => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select>
           <button className="quiet-button" disabled={busy} onClick={() => void generateBom()} title="Bill of materials + costing from the active Standards Pack rates">BOM</button>
           <button className="quiet-button" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
+          <button className="quiet-button" disabled={busy} onClick={() => void exportReportPdf()} title="Compliance report (PDF) from the active Standards Pack template">PDF</button>
           <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`}><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <button className="quiet-button" onClick={triggerOpen}>Open</button>
           <button className="quiet-button" onClick={() => void save(false)}>Save</button>
@@ -732,6 +777,16 @@ function App() {
               <button disabled={gitBusy || gitStatus?.is_repo} onClick={() => void gitInit()}>Init repo</button>
               <button disabled={gitBusy || !gitStatus?.is_repo} onClick={() => void gitCommit()}>Commit snapshot</button>
             </div> : <div className="pack-manager-note">Open or save a file in the desktop app to version its folder with Git.</div>}
+          </section>
+          <section className="mcp-section">
+            <div className="section-heading"><span>MCP TOOLS</span><span className="eyebrow">VOLT-MCP</span></div>
+            <div className="tool-list">{MCP_TOOLS.map((tool) => (
+              <div key={tool.name} className="tool-row">
+                <div><div className="tool-name">{tool.name}</div><div className="tool-desc">{tool.description}</div></div>
+                <button disabled={busy} onClick={() => void runMcpTool(tool.name)}>Run</button>
+              </div>
+            ))}</div>
+            <div className="pack-manager-note">Same tools are exposed to external agents by the <span className="tool-inline">volt-mcp</span> stdio MCP server.</div>
           </section>
           <section className="palette-section">
             <div className="section-heading"><span>IEC 60617 SYMBOLS</span><span className="eyebrow">DRAG TO CANVAS</span></div>
@@ -792,6 +847,7 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void save(true); }}>Save VoltGrid As… <kbd>Ctrl Shift S</kbd></button>
         <button onClick={() => { setCommandOpen(false); void generateBom(); }}>Bill of materials (BOM)</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
+        <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
         <button disabled={!projectFolder} onClick={() => { setCommandOpen(false); void gitCommit(); }}>Commit Git snapshot</button>
         <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
         <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>

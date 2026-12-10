@@ -80,7 +80,15 @@ kbd { padding: 2px 4px; border: 1px solid #475569; border-radius: 3px; color: #c
 .symbol-storage, .symbol-shunt { color: #67e8f9; }
 .symbol-switch { color: #fb7185; }
 .sidebar-footer { margin-top: auto; padding: 12px; border-top: 1px solid var(--border); color: #64748b; font-size: 9px; }
-.pack-manager-section, .git-section { padding: 16px 12px; border-bottom: 1px solid var(--border); }
+.pack-manager-section, .git-section, .mcp-section { padding: 16px 12px; border-bottom: 1px solid var(--border); }
+.tool-list { display: grid; gap: 4px; }
+.tool-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; }
+.tool-row:hover { background: #263449; }
+.tool-name { font-family: "JetBrains Mono", monospace; font-size: 10px; font-weight: 600; color: #6ee7b7; }
+.tool-desc { color: var(--muted); font-size: 9px; line-height: 1.4; margin-top: 1px; }
+.tool-row button { flex: none; height: 24px; padding: 0 9px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-raised); color: var(--text); font-size: 10px; }
+.tool-row button:disabled { opacity: .45; cursor: wait; }
+.tool-inline { font-family: "JetBrains Mono", monospace; color: #6ee7b7; }
 .mini-button { padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-raised); color: var(--muted); font-size: 10px; }
 .pack-list { display: grid; gap: 4px; }
 .pack-row { display: grid; gap: 2px; width: 100%; padding: 7px 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
