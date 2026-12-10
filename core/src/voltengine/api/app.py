@@ -19,7 +19,7 @@ from voltengine.cgm.models import VoltGrid, json_schema
 from voltengine.packs.loader import list_packs as _list_packs, load_pack
 from voltengine.packs.loader import DEFAULT_STANDARDS
 from voltengine.solvers.studies import run_load_flow, run_short_circuit
-from voltengine.reporting import generate_bom, render_compliance_report
+from voltengine.reporting import generate_bom, render_compliance_report, render_compliance_pdf
 from voltengine.project.gitversion import (
     GitUnavailableError,
     NotARepoError,
@@ -242,6 +242,29 @@ def compliance_report(payload: dict) -> Response:
         raise HTTPException(status_code=500, detail=f"Report generation failed: {exc}")
 
     return Response(content=html, media_type="text/html")
+
+
+@app.post("/report/compliance-pdf")
+def compliance_report_pdf(payload: dict) -> Response:
+    """Generate a PDF compliance report for the given grid and pack."""
+    try:
+        grid = _grid(payload)
+    except (ValidationError, TypeError, ValueError) as exc:
+        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
+        raise HTTPException(status_code=400, detail={"errors": errors})
+
+    pack = _resolve_pack_for_bom(payload, grid)
+
+    try:
+        pdf_bytes = render_compliance_pdf(grid, pack)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"PDF report generation failed: {exc}") from exc
+
+    return Response(content=pdf_bytes, media_type="application/pdf")
 
 
 @app.get("/benchmarks/{name}")

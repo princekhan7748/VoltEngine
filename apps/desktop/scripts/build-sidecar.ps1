@@ -43,6 +43,8 @@ $PyArgs = @(
     "--collect-data", "pandapower"
     "--collect-submodules", "voltengine"
     "--collect-submodules", "jinja2"
+    "--collect-submodules", "xhtml2pdf"
+    "--collect-submodules", "reportlab"
     "--hidden-import", "jinja2.ext"
     "--hidden-import", "markupsafe"
     "--hidden-import", "uvicorn.logging"
