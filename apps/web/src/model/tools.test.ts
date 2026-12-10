@@ -9,6 +9,17 @@ describe("MCP_TOOLS catalogue", () => {
       "run_short_circuit",
       "generate_bom",
       "export_compliance_report",
+      "check_model",
+      "run_contingency",
+      "run_time_series",
+      "run_opf",
+      "pv_curve",
+      "qv_curve",
+      "run_dynamics",
+      "harmonic_scan",
+      "motor_starting",
+      "arc_flash",
+      "breaker_duty",
     ]);
   });
 

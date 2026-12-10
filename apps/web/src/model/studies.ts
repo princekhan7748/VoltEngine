@@ -1,0 +1,302 @@
+/** Advanced-study request builders and result summaries for the web UI.
+ *
+ * Each builder mirrors the FastAPI endpoint contract in
+ * core/src/voltengine/api/app.py (Batch 1/2 wiring) so the UI, the REST
+ * API and the MCP server all speak the same payload shapes.
+ */
+
+import type { Grid } from "./flow";
+
+export type FaultType = "3ph" | "1ph" | "2ph";
+export type FaultCase = "max" | "min";
+
+export type StudyActionId =
+  | "check_model"
+  | "run_contingency"
+  | "run_time_series"
+  | "run_opf"
+  | "pv_curve"
+  | "qv_curve"
+  | "run_dynamics"
+  | "harmonic_scan"
+  | "motor_starting"
+  | "arc_flash"
+  | "breaker_duty"
+  | "areas"
+  | "scale_loads";
+
+export type StudyAction = { id: StudyActionId; label: string; description: string };
+
+export const STUDY_ACTIONS: StudyAction[] = [
+  { id: "check_model", label: "Model check", description: "Islands, dangling refs, bad parameters (PSS/E CHECK)" },
+  { id: "run_contingency", label: "Contingency N-1", description: "Single-element outages vs the base case" },
+  { id: "run_time_series", label: "Time series", description: "Load flow at 1.0× / 1.5× / 2.0× load snapshots" },
+  { id: "run_opf", label: "OPF dispatch", description: "Cost-minimised generation dispatch" },
+  { id: "pv_curve", label: "PV curve", description: "Load scaling to voltage collapse (nose point)" },
+  { id: "qv_curve", label: "QV curve", description: "Bus voltage vs capacitive injection at the target bus" },
+  { id: "run_dynamics", label: "Dynamics", description: "Classical swing-equation transient stability (1 s)" },
+  { id: "harmonic_scan", label: "Harmonic scan", description: "Illustrative 5th/7th injections at the target bus → THD" },
+  { id: "motor_starting", label: "Motor starting", description: "Starting voltage dip for a motor at the target bus" },
+  { id: "arc_flash", label: "Arc flash", description: "IEEE 1584 incident-energy estimate per bus" },
+  { id: "breaker_duty", label: "Breaker duty", description: "Switch fault duty vs breaker ratings" },
+  { id: "areas", label: "Area summary", description: "Load/generation totals for the whole grid as one area" },
+  { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads scaled by 1.5 (undoable)" },
+];
+
+export type StudyOptions = {
+  fault: FaultType;
+  faultCase: FaultCase;
+  targetBusId?: string;
+  motorKva?: number;
+  loadFactor?: number;
+};
+
+export type StudyRequest = { endpoint: string; body: Record<string, unknown> };
+
+export function buildStudyRequest(
+  action: StudyActionId,
+  grid: Grid,
+  packId: string,
+  options: StudyOptions,
+): StudyRequest {
+  const targetBusId = options.targetBusId ?? grid.buses?.[grid.buses.length - 1]?.id ?? "";
+  const motorKva = options.motorKva ?? 100;
+  switch (action) {
+    case "check_model":
+      return { endpoint: "/checks/model", body: { grid } };
+    case "run_contingency":
+      return { endpoint: "/studies/contingency", body: { grid, pack_id: packId } };
+    case "run_time_series":
+      return {
+        endpoint: "/studies/time-series",
+        body: {
+          grid,
+          pack_id: packId,
+          snapshots: [
+            { label: "Base ×1.0", load_scale: 1.0 },
+            { label: "Peak ×1.5", load_scale: 1.5 },
+            { label: "Stress ×2.0", load_scale: 2.0 },
+          ],
+        },
+      };
+    case "run_opf":
+      return { endpoint: "/studies/opf", body: { grid } };
+    case "pv_curve":
+      return { endpoint: "/studies/pv-curve", body: { grid, pack_id: packId, step: 0.25, max_factor: 2.5 } };
+    case "qv_curve":
+      return {
+        endpoint: "/studies/qv-curve",
+        body: { grid, bus_id: targetBusId, q_mvar_points: [0, 0.1, 0.2, 0.3] },
+      };
+    case "run_dynamics":
+      return { endpoint: "/studies/dynamics", body: { grid, t_end_s: 1.0 } };
+    case "harmonic_scan":
+      return {
+        endpoint: "/checks/harmonics",
+        body: { grid, injections: { [targetBusId]: { "5": 50, "7": 30 } } },
+      };
+    case "motor_starting":
+      return {
+        endpoint: "/checks/motor-start",
+        body: {
+          grid,
+          bus_id: targetBusId,
+          motor_kva: motorKva,
+          fault: options.fault,
+          case: options.faultCase,
+        },
+      };
+    case "arc_flash":
+      return { endpoint: "/checks/arc-flash", body: { grid, case: options.faultCase } };
+    case "breaker_duty":
+      return {
+        endpoint: "/report/duty",
+        body: { grid, fault: options.fault, case: options.faultCase },
+      };
+    case "areas":
+      return {
+        endpoint: "/grid/areas",
+        body: { grid, pack_id: packId, areas: { "All buses": (grid.buses ?? []).map((bus) => bus.id) } },
+      };
+    case "scale_loads":
+      return {
+        endpoint: "/grid/scale",
+        body: { grid, load_factor: options.loadFactor ?? 1.5 },
+      };
+  }
+}
+
+function rec(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function num(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function fmt(value: unknown, digits = 2): string {
+  const n = num(value);
+  return n == null ? "—" : n.toFixed(digits);
+}
+
+export function summarizeAnalysis(action: string, payload: unknown): string[] {
+  const body = rec(payload);
+  switch (action) {
+    case "check_model": {
+      const violations = Array.isArray(body.violations) ? body.violations : [];
+      const lines = [`Model check: ${violations.length} violation(s).`];
+      for (const v of violations.slice(0, 8)) {
+        const item = rec(v);
+        lines.push(`${String(item.severity ?? "info")} · ${String(item.element ?? "")} — ${String(item.message ?? "")}`);
+      }
+      return lines;
+    }
+    case "run_contingency": {
+      const cases = Array.isArray(body.contingencies) ? body.contingencies : [];
+      let worst = "";
+      let isolated = 0;
+      for (const c of cases) {
+        const item = rec(c);
+        const loading = num(item.max_loading_percent);
+        if (loading != null && (worst === "" || loading > Number(worst.split(" ")[0]))) {
+          worst = `${loading.toFixed(1)}% (${String(item.element_id ?? "?")})`;
+        }
+        if (Array.isArray(item.isolated_buses)) isolated += item.isolated_buses.length;
+      }
+      return [
+        `${cases.length} outage case(s) evaluated.`,
+        worst ? `Worst post-contingency loading: ${worst}.` : "No loading data returned.",
+        `${isolated} isolated-bus instance(s) across cases.`,
+      ];
+    }
+    case "run_time_series": {
+      const steps = Array.isArray(body.steps) ? body.steps : [];
+      return [
+        `${steps.length} snapshot(s) solved; worst step index ${String(body.worst_step ?? "—")}.`,
+        ...steps.map((s) => {
+          const step = rec(s);
+          return `${String(step.label ?? `step-${String(step.index ?? "?")}`)}: max loading ${fmt(step.max_loading_percent, 1)}%, min V ${fmt(step.min_vm_pu, 3)} p.u., ${String(step.violation_count ?? 0)} violation(s)`;
+        }),
+      ];
+    }
+    case "run_opf": {
+      const dispatch = rec(body.dispatch_mw);
+      const entries = Object.entries(dispatch).map(([id, mw]) => `${id} ${fmt(mw)} MW`);
+      return [
+        `OPF ${body.optimal ? "optimal" : "not optimal"} (converged: ${String(body.converged ?? "—")}).`,
+        entries.length ? `Dispatch — ${entries.join(" · ")}` : "No dispatch returned.",
+      ];
+    }
+    case "pv_curve": {
+      const points = Array.isArray(body.points) ? body.points.map(rec) : [];
+      const converged = points.filter((p) => p.converged);
+      const last = converged[converged.length - 1];
+      return [
+        `${points.length} point(s); last converged factor ${last ? fmt(last.factor) : "—"}.`,
+        last ? `At nose approach: min V ${fmt(last.min_vm_pu, 3)} p.u., max loading ${fmt(last.max_loading_percent, 1)}%.` : "No converged points.",
+      ];
+    }
+    case "qv_curve": {
+      const points = Array.isArray(body.points) ? body.points.map(rec) : [];
+      const first = points[0];
+      const last = points[points.length - 1];
+      return [
+        `QV at ${String(body.bus ?? "target bus")}: ${points.length} point(s).`,
+        first && last ? `V ${fmt(first.vm_pu, 3)} → ${fmt(last.vm_pu, 3)} p.u. as capacitive injection rises.` : "No points returned.",
+      ];
+    }
+    case "run_dynamics": {
+      const messages = Array.isArray(body.messages) ? body.messages.map(String) : [];
+      return [
+        `Transient stability: ${body.stable ? "STABLE" : "UNSTABLE / no machines"}.`,
+        `Max rotor separation ${fmt(body.max_delta_separation_deg, 1)}°.`,
+        ...messages.slice(0, 4),
+      ];
+    }
+    case "harmonic_scan": {
+      const buses = rec(body.buses);
+      const entries = Object.entries(buses)
+        .map(([id, v]) => ({ id, thd: num(rec(v).thd_voltage_percent) ?? -1 }))
+        .sort((a, b) => b.thd - a.thd);
+      const worst = entries[0];
+      return [
+        `${entries.length} bus(es) scanned for orders ${Array.isArray(body.orders) ? body.orders.join(", ") : "?"}.`,
+        worst ? `Worst THD: ${worst.id} at ${fmt(worst.thd)}%.` : "No harmonic results.",
+      ];
+    }
+    case "motor_starting":
+      return [
+        `Motor start dip ${fmt(body.dip_percent)}% at the target bus.`,
+        `Voltage during start ${fmt(body.voltage_during_start_pu, 3)} p.u. · starting current ${fmt(body.motor_start_current_a, 0)} A.`,
+      ];
+    case "arc_flash": {
+      const rows = Array.isArray(body.rows) ? body.rows.map(rec) : [];
+      const worst = rows.reduce<Record<string, unknown> | null>((best, row) => {
+        const energy = num(row.incident_energy_cal_cm2) ?? -1;
+        const bestEnergy = best ? (num(best.incident_energy_cal_cm2) ?? -1) : -1;
+        return energy > bestEnergy ? row : best;
+      }, null);
+      return [
+        `${rows.length} bus(es) estimated (IEEE 1584-2002 model — labelled estimate, not the 2018 revision).`,
+        worst ? `Highest incident energy: ${String(worst.bus_id ?? "?")} ${fmt(worst.incident_energy_cal_cm2)} cal/cm².` : "No arc-flash rows.",
+      ];
+    }
+    case "breaker_duty": {
+      const rows = Array.isArray(body.rows) ? body.rows.map(rec) : [];
+      const over = rows.filter((r) => r.ok === false || r.within_rating === false);
+      return [
+        `${rows.length} switch(es) checked (solver: ${String(body.solver ?? "—")}).`,
+        over.length ? `${over.length} switch(es) exceed rating incl. margin — see table.` : "All switches within rating incl. margin.",
+      ];
+    }
+    case "areas": {
+      return Object.entries(body).map(([name, v]) => {
+        const area = rec(v);
+        return `${name}: load ${fmt(area.load_mw)} MW · generation ${fmt(area.generation_mw)} MW`;
+      });
+    }
+    case "compare": {
+      const summary = rec(body.summary);
+      return [
+        `Compare complete: ${fmt(summary.total_changed, 0)} changed element(s).`,
+        `Added ${fmt(summary.total_added, 0)} · removed ${fmt(summary.total_removed, 0)} · modified ${fmt(summary.total_modified, 0)} (other vs current).`,
+      ];
+    }
+    default:
+      return ["Completed — see table / JSON below."];
+  }
+}
+
+export type AnalysisTable = { columns: string[]; rows: Record<string, unknown>[] };
+
+function toRows(value: unknown): Record<string, unknown>[] | null {
+  if (Array.isArray(value) && value.length > 0 && value.every((v) => rec(v) && typeof v === "object")) {
+    return value.map(rec);
+  }
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length > 0 && entries.every(([, v]) => v && typeof v === "object")) {
+      return entries.map(([id, v]) => ({ id, ...rec(v) }));
+    }
+  }
+  return null;
+}
+
+/** Pick the first tabular array in a study payload for display. */
+export function extractTable(payload: unknown): AnalysisTable | null {
+  const body = rec(payload);
+  for (const key of ["rows", "contingencies", "steps", "points", "violations", "buses"]) {
+    const rows = toRows(body[key]);
+    if (!rows) continue;
+    const columns: string[] = [];
+    for (const row of rows.slice(0, 10)) {
+      for (const col of Object.keys(row)) {
+        if (!columns.includes(col) && columns.length < 8) columns.push(col);
+      }
+    }
+    if (columns.length) return { columns, rows };
+  }
+  return null;
+}

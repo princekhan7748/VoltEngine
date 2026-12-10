@@ -31,6 +31,15 @@ import {
 } from "./model/packs";
 import { MCP_TOOLS, type McpToolAction } from "./model/tools";
 import {
+  buildStudyRequest,
+  extractTable,
+  STUDY_ACTIONS,
+  summarizeAnalysis,
+  type FaultCase,
+  type FaultType,
+  type StudyActionId,
+} from "./model/studies";
+import {
   formatWindowTitle,
   getApiBase,
   getSidecarError,
@@ -100,6 +109,22 @@ type Element =
   | Switch;
 type PropertySpec = { key: string; label: string; value: unknown; unit?: string };
 type ResultRow = { id: string; type: string; values: string[] };
+type AnalysisResult = { title: string; action: string; payload: unknown; summary: string[] };
+
+function formatCell(value: unknown): string {
+  if (value == null) return "—";
+  if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(3);
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value);
+}
+
+function errorDetail(payload: unknown, fallback: string): string {
+  const detail = (payload as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (detail != null) return JSON.stringify(detail);
+  return fallback;
+}
 
 function records(grid: Grid, kind: ElementKind): Element[] {
   switch (kind) {
@@ -260,7 +285,7 @@ function App() {
   const [apiBase, setApiBase] = useState<string | null>(null);
   const [solverStatus, setSolverStatus] = useState<"starting" | "ready" | "offline">("starting");
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console">("Results");
+  const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console" | "Studies" | "Data">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
   const [sortKey, setSortKey] = useState("id");
   const [sortAscending, setSortAscending] = useState(true);
@@ -268,7 +293,14 @@ function App() {
   const [packsFromSolver, setPacksFromSolver] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
+  const [faultType, setFaultType] = useState<FaultType>("3ph");
+  const [faultCase, setFaultCase] = useState<FaultCase>("max");
+  const [targetBusId, setTargetBusId] = useState("");
+  const [motorKva, setMotorKva] = useState("100");
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const rawInput = useRef<HTMLInputElement>(null);
+  const compareInput = useRef<HTMLInputElement>(null);
   const terminatedRef = useRef(false);
 
   const selected = useMemo(() => {
@@ -325,10 +357,15 @@ function App() {
     log("info", `${study === "load-flow" ? "Load flow" : "Short circuit"} started.`);
     try {
       const base = await resolveApiBase();
+      const body: Record<string, unknown> = { grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id };
+      if (study === "short-circuit") {
+        body.fault = faultType;
+        body.case = faultCase;
+      }
       const response = await fetch(`${base}/studies/${study}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+        body: JSON.stringify(body),
       });
       if (!response.ok) throw new Error(`Solver API returned HTTP ${response.status}`);
       const result = await response.json() as StudyResults;
@@ -342,7 +379,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase, setResult]);
+  }, [faultCase, faultType, grid, log, resolveApiBase, setResult]);
 
   const refreshPacks = useCallback(async () => {
     try {
@@ -499,6 +536,118 @@ function App() {
     }
   }, [grid, log, resolveApiBase]);
 
+  const resolvedTargetBusId = useCallback(() => {
+    if (targetBusId) return targetBusId;
+    if (selected?.kind === "bus") return selected.element.id;
+    const ids = (grid.buses ?? []).map((bus) => bus.id);
+    return ids[ids.length - 1] ?? "";
+  }, [grid.buses, selected, targetBusId]);
+
+  const runAnalysis = useCallback(async (action: StudyActionId) => {
+    const label = STUDY_ACTIONS.find((item) => item.id === action)?.label ?? action;
+    setBusy(true);
+    log("info", `${label} started.`);
+    try {
+      const base = await resolveApiBase();
+      const request = buildStudyRequest(action, grid, grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, {
+        fault: faultType,
+        faultCase,
+        targetBusId: resolvedTargetBusId(),
+        motorKva: Number(motorKva) || 100,
+      });
+      const response = await fetch(`${base}${request.endpoint}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request.body),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      setSolverStatus("ready");
+      if (action === "scale_loads") {
+        replaceGrid(payload as Grid, { filePath: currentFilePath, fileName: currentFileName });
+        log("success", "Loads scaled ×1.5 — use Undo (Ctrl Z) to revert.");
+        return;
+      }
+      const summary = summarizeAnalysis(action, payload);
+      setAnalysis({ title: label, action, payload, summary });
+      setActiveTab("Studies");
+      log("success", summary[0] ?? `${label} finished.`);
+    } catch (error) {
+      setSolverStatus("offline");
+      log("error", `${label} failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [currentFileName, currentFilePath, faultCase, faultType, grid, log, motorKva, replaceGrid, resolveApiBase, resolvedTargetBusId]);
+
+  const exportXlsx = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/results/export-xlsx`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      if (!response.ok) {
+        throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
+      }
+      downloadBlob(await response.blob(), "voltengine-results.xlsx");
+      log("success", "Results workbook downloaded (voltengine-results.xlsx).");
+    } catch (error) {
+      log("error", `XLSX export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
+  const importRawFile = useCallback(async (file: File) => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const text = await file.text();
+      const response = await fetch(`${base}/import/raw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const imported = payload.grid as Grid;
+      replaceGrid(imported, { filePath: null, fileName: file.name });
+      select(null);
+      const warnings = Array.isArray(payload.warnings) ? payload.warnings.length : 0;
+      log("success", `Imported ${file.name}: ${(imported.buses ?? []).length} buses, ${(imported.transformers ?? []).length} transformers, ${warnings} warning(s).`);
+    } catch (error) {
+      log("error", `RAW import failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [log, replaceGrid, resolveApiBase, select]);
+
+  const compareWithFile = useCallback(async (file: File) => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const otherGrid = JSON.parse(await file.text()) as unknown;
+      const response = await fetch(`${base}/grid/compare`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, other_grid: otherGrid }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const summary = summarizeAnalysis("compare", payload);
+      setAnalysis({ title: `Compare vs ${file.name}`, action: "compare", payload, summary });
+      setActiveTab("Studies");
+      log("success", summary[0] ?? "Compare finished.");
+    } catch (error) {
+      log("error", `Compare failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
   const runMcpTool = useCallback(async (action: McpToolAction) => {
     log("info", `MCP tool ${action} invoked.`);
     switch (action) {
@@ -513,8 +662,20 @@ function App() {
       case "run_short_circuit": void runStudy("short-circuit"); break;
       case "generate_bom": void generateBom(); break;
       case "export_compliance_report": void exportReport(); break;
+      case "check_model":
+      case "run_contingency":
+      case "run_time_series":
+      case "run_opf":
+      case "pv_curve":
+      case "qv_curve":
+      case "run_dynamics":
+      case "harmonic_scan":
+      case "motor_starting":
+      case "arc_flash":
+      case "breaker_duty":
+        void runAnalysis(action); break;
     }
-  }, [exportReport, generateBom, log, packInfos, refreshPacks, runStudy]);
+  }, [exportReport, generateBom, log, packInfos, refreshPacks, runAnalysis, runStudy]);
 
   useEffect(() => {
     void setWindowTitle(formatWindowTitle(currentFileName, grid.id, dirty));
@@ -721,8 +882,26 @@ function App() {
   }, [results, resultKind, sortAscending, sortKey]);
 
   const violations = results?.violations ?? [];
+  const analysisTable = analysis ? extractTable(analysis.payload) : null;
   const packId = grid.standards_pack?.id ?? FALLBACK_PACKS[0].id;
   const activePack = packInfos.find((pack) => pack.id === packId);
+
+  const sheetTable = (title: string, kind: ElementKind, columns: Array<[string, string]>) => (
+    <div className="sheet-block" key={kind}>
+      <div className="sheet-title">{title} <span>{records(grid, kind).length}</span></div>
+      <div className="results-table-wrap sheet-wrap"><table><thead><tr><th>Element</th>{columns.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead><tbody>
+        {records(grid, kind).map((element) => (
+          <tr key={element.id} onClick={() => select(element.id)}>
+            <td className="mono">{elementName(element)}<small className="sheet-id"> {element.id}</small></td>
+            {columns.map(([key]) => (
+              <td key={key}><input className="sheet-input" type="number" step="any" defaultValue={String(objectRecord(element)[key] ?? "")} onClick={(event) => event.stopPropagation()} onBlur={(event) => updateGrid((model) => updateProperty(model, kind, element.id, key, event.target.value))} /></td>
+            ))}
+          </tr>
+        ))}
+        {records(grid, kind).length === 0 && <tr><td colSpan={columns.length + 1} className="empty-row">No {title.toLowerCase()} in this grid.</td></tr>}
+      </tbody></table></div>
+    </div>
+  );
 
   return (
     <div className="app-shell">
@@ -731,6 +910,15 @@ function App() {
         <div className="top-actions">
           <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>▶ Run Load Flow <kbd>F5</kbd></button>
           <button className="secondary-button" disabled={busy} onClick={() => void runStudy("short-circuit")}>⚡ Short Circuit <kbd>F6</kbd></button>
+          <select className="pack-select fault-select" aria-label="Fault type" value={faultType} onChange={(event) => setFaultType(event.target.value as FaultType)} title="Fault type for short-circuit, duty and motor-start studies">
+            <option value="3ph">3-phase</option>
+            <option value="1ph">1-phase</option>
+            <option value="2ph">2-phase</option>
+          </select>
+          <select className="pack-select fault-select" aria-label="Fault case" value={faultCase} onChange={(event) => setFaultCase(event.target.value as FaultCase)} title="Maximum or minimum fault level case">
+            <option value="max">Max fault</option>
+            <option value="min">Min fault</option>
+          </select>
           <select className="pack-select" aria-label="Standards pack" value={packId} onChange={(event) => {
             const pack = packInfos.find((item) => item.id === event.target.value);
             if (pack) applyPack(pack);
@@ -738,6 +926,7 @@ function App() {
           <button className="quiet-button" disabled={busy} onClick={() => void generateBom()} title="Bill of materials + costing from the active Standards Pack rates">BOM</button>
           <button className="quiet-button" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
           <button className="quiet-button" disabled={busy} onClick={() => void exportReportPdf()} title="Compliance report (PDF) from the active Standards Pack template">PDF</button>
+          <button className="quiet-button" disabled={busy} onClick={() => void exportXlsx()} title="Study results workbook (.xlsx): load flow + short circuit">XLSX</button>
           <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`}><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <button className="quiet-button" onClick={triggerOpen}>Open</button>
           <button className="quiet-button" onClick={() => void save(false)}>Save</button>
@@ -788,6 +977,34 @@ function App() {
             ))}</div>
             <div className="pack-manager-note">Same tools are exposed to external agents by the <span className="tool-inline">volt-mcp</span> stdio MCP server.</div>
           </section>
+          <section className="studies-section">
+            <div className="section-heading"><span>ADVANCED STUDIES</span><span className="eyebrow">BATCH 1/2</span></div>
+            <div className="study-controls">
+              <label className="study-field"><span>Target bus</span><select value={resolvedTargetBusId()} onChange={(event) => setTargetBusId(event.target.value)}>{busChoices.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
+              <label className="study-field"><span>Motor (kVA)</span><input type="number" step="any" min="0" value={motorKva} onChange={(event) => setMotorKva(event.target.value)} /></label>
+            </div>
+            <div className="tool-list">{STUDY_ACTIONS.map((study) => (
+              <div key={study.id} className="tool-row">
+                <div><div className="tool-name study-name">{study.label}</div><div className="tool-desc">{study.description}</div></div>
+                <button disabled={busy} onClick={() => void runAnalysis(study.id)}>Run</button>
+              </div>
+            ))}</div>
+            <div className="study-file-actions">
+              <button disabled={busy} onClick={() => rawInput.current?.click()}>Import PSS/E RAW…</button>
+              <button disabled={busy} onClick={() => compareInput.current?.click()}>Compare with file…</button>
+            </div>
+            <input ref={rawInput} hidden type="file" accept=".raw,.txt" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void importRawFile(file);
+              event.currentTarget.value = "";
+            }} />
+            <input ref={compareInput} hidden type="file" accept=".json,.volt.json" onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void compareWithFile(file);
+              event.currentTarget.value = "";
+            }} />
+            <div className="pack-manager-note">Results open in the Studies tab below. Fault type/case in the top bar drives SC, duty and motor studies.</div>
+          </section>
           <section className="palette-section">
             <div className="section-heading"><span>IEC 60617 SYMBOLS</span><span className="eyebrow">DRAG TO CANVAS</span></div>
             <div className="palette-grid">{palette.map(({ kind, label }) => <button className="palette-item" key={kind} draggable onDragStart={(event) => {
@@ -823,7 +1040,7 @@ function App() {
         </aside>
       </div>
       <section className="bottom-drawer">
-        <div className="drawer-tabs">{(["Results", "Problems", "Console"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}</button>)}
+        <div className="drawer-tabs">{(["Results", "Problems", "Console", "Studies", "Data"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}{tab === "Studies" && analysis && <span className="tab-count study-dot">●</span>}</button>)}
           <span className={`study-status ${results?.converged ? "good" : results ? "bad" : ""}`}>{results ? `${resultKind === "load_flow" ? "Load flow" : "Short circuit"} ${results.converged ? "converged" : "not converged"} · ${results.elapsed_ms ?? "—"} ms` : "No study results"}</span>
           {results && (results.pack_id || results.pack_version) && <span className="study-pack">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ")}</span>}
         </div>
@@ -837,6 +1054,23 @@ function App() {
             </tbody></table></div>}
           {activeTab === "Problems" && <div className="problem-list">{violations.length ? violations.map((problem, index) => <button key={`${problem.element}-${problem.rule}-${index}`} className={`problem-row ${problem.severity}`} onClick={() => select(problem.element)}><span className="problem-level">{problem.severity}</span><b>{problem.element}</b><span>{problem.message}</span></button>) : <div className="drawer-empty">{results ? "No violations reported." : "Run a study to inspect standards violations."}</div>}</div>}
           {activeTab === "Console" && <div className="console-list">{logs.map((entry, index) => <div className={`console-line ${entry.level}`} key={`${entry.time}-${index}`}><time>{entry.time}</time><span>{entry.text}</span></div>)}</div>}
+          {activeTab === "Studies" && (analysis
+            ? <div className="analysis-wrap">
+                <div className="analysis-head"><b>{analysis.title}</b><ul className="analysis-summary">{analysis.summary.map((line, index) => <li key={index}>{line}</li>)}</ul></div>
+                {analysisTable && <div className="results-table-wrap analysis-table"><table><thead><tr>{analysisTable.columns.map((col) => <th key={col}>{col}</th>)}</tr></thead><tbody>
+                  {analysisTable.rows.slice(0, 200).map((row, index) => <tr key={index}>{analysisTable.columns.map((col) => <td className="mono" key={col}>{formatCell(row[col])}</td>)}</tr>)}
+                </tbody></table></div>}
+                <details className="analysis-json"><summary>Raw JSON</summary><pre>{JSON.stringify(analysis.payload, null, 2)}</pre></details>
+              </div>
+            : <div className="drawer-empty">Run an advanced study from the left panel (or MCP Tools) — contingency, time series, OPF, PV/QV, dynamics, harmonics, motor starting, arc flash and breaker duty land here.</div>)}
+          {activeTab === "Data" && <div className="data-wrap">
+            <div className="data-note">Spreadsheet bulk edit — click a cell, type, then Tab/Enter to commit. Changes apply to the diagram grid (undo with Ctrl Z).</div>
+            {sheetTable("Buses", "bus", [["vn_kv", "kV"]])}
+            {sheetTable("Transformers", "transformer", [["sn_mva", "MVA"], ["vk_percent", "vk %"], ["vkr_percent", "vkr %"]])}
+            {sheetTable("Lines / cables", "line", [["length_km", "km"], ["r_ohm_per_km", "R Ω/km"], ["x_ohm_per_km", "X Ω/km"], ["max_i_ka", "Imax kA"]])}
+            {sheetTable("Loads", "load", [["p_mw", "P MW"], ["q_mvar", "Q Mvar"]])}
+            {sheetTable("PV / static gens", "pv", [["p_mw", "P MW"], ["q_mvar", "Q Mvar"], ["sn_mva", "MVA"]])}
+          </div>}
         </div>
       </section>
       {commandOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}><div className="command-dialog"><div className="command-title">Command palette <kbd>Ctrl K</kbd></div>
@@ -848,6 +1082,12 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void generateBom(); }}>Bill of materials (BOM)</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
+        <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>
+        <button onClick={() => { setCommandOpen(false); void runAnalysis("check_model"); }}>Run model check</button>
+        <button onClick={() => { setCommandOpen(false); void runAnalysis("run_contingency"); }}>Run contingency (N-1)</button>
+        <button onClick={() => { setCommandOpen(false); setActiveTab("Studies"); }}>Open Studies tab</button>
+        <button onClick={() => { setCommandOpen(false); setActiveTab("Data"); }}>Open spreadsheet (Data tab)</button>
+        <button onClick={() => { setCommandOpen(false); rawInput.current?.click(); }}>Import PSS/E RAW…</button>
         <button disabled={!projectFolder} onClick={() => { setCommandOpen(false); void gitCommit(); }}>Commit Git snapshot</button>
         <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
         <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>

@@ -210,3 +210,30 @@ tbody tr:hover { background: #1b2b42; }
   .pack-select { width: 142px; }
   .crumb { display: none; }
 }
+
+.left-panel { overflow-y: auto; }
+.fault-select { width: 92px !important; }
+.studies-section { padding: 16px 12px; border-bottom: 1px solid var(--border); }
+.study-controls { display: grid; grid-template-columns: 1fr 92px; gap: 7px; margin-bottom: 8px; }
+.study-field { display: grid; gap: 4px; color: #cbd5e1; font-size: 10px; }
+.study-field select, .study-field input { width: 100%; height: 29px; padding: 0 8px; border: 1px solid #475569; border-radius: 4px; background: #152137; color: var(--text); font-family: "JetBrains Mono", monospace; font-size: 10px; }
+.study-name { font-family: inherit; color: #cbd5e1; }
+.study-file-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.study-file-actions button { height: 28px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-raised); color: var(--text); font-size: 10px; }
+.study-file-actions button:disabled { opacity: .45; cursor: wait; }
+.tab-count.study-dot { background: transparent; color: #6ee7b7; font-size: 10px; }
+.analysis-wrap { padding: 10px 14px 14px; }
+.analysis-head b { font-size: 11px; }
+.analysis-summary { margin: 6px 0 10px; padding-left: 16px; color: #cbd5e1; font-size: 10px; line-height: 1.7; }
+.analysis-table { height: auto; max-height: 320px; border: 1px solid #263449; border-radius: 6px; }
+.analysis-json { margin-top: 10px; color: var(--muted); font-size: 10px; }
+.analysis-json pre { max-height: 300px; overflow: auto; padding: 10px; border: 1px solid #263449; border-radius: 6px; background: #0c1524; color: #a5f3fc; font-family: "JetBrains Mono", monospace; font-size: 9px; }
+.data-wrap { padding: 10px 14px 16px; }
+.data-note { color: var(--muted); font-size: 9px; margin-bottom: 10px; }
+.sheet-block { margin-bottom: 12px; }
+.sheet-title { color: #cbd5e1; font-size: 10px; font-weight: 600; margin-bottom: 5px; }
+.sheet-title span { color: var(--muted); font-weight: 400; }
+.sheet-wrap { height: auto; max-height: 190px; border: 1px solid #263449; border-radius: 6px; }
+.sheet-id { color: var(--muted); font-size: 9px; }
+.sheet-input { width: 92px; height: 24px; padding: 0 6px; border: 1px solid #334155; border-radius: 4px; background: #152137; color: var(--text); font-family: "JetBrains Mono", monospace; font-size: 10px; }
+.sheet-input:focus { border-color: var(--blue); outline: none; }
