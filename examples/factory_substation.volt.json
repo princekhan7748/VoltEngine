@@ -18,6 +18,7 @@
      "sn_mva": 1.0, "vn_hv_kv": 11.0, "vn_lv_kv": 0.415, "vk_percent": 5.0, "vkr_percent": 1.1,
      "pfe_kw": 1.7, "i0_percent": 0.4, "vector_group": "Dyn11", "shift_degree": 330,
      "tap_side": "hv", "tap_neutral": 0, "tap_min": -2, "tap_max": 2, "tap_pos": 0, "tap_step_percent": 2.5,
+     "catalog_ref": "tx-iec-11-0415-1000",
      "layout": {"x": 400, "y": 280}}
   ],
   "lines": [
@@ -30,12 +31,16 @@
     {"id": "load-mcc", "name": "Motors", "bus": "bus-mcc", "p_mw": 0.25, "q_mvar": 0.15, "kind": "motor", "layout": {"x": 560, "y": 660}}
   ],
   "static_generators": [
-    {"id": "pv-1", "name": "Rooftop PV 150 kWp", "bus": "bus-04kv", "kind": "pv", "p_mw": 0.12, "sn_mva": 0.15, "layout": {"x": 200, "y": 520}}
+    {"id": "pv-1", "name": "Rooftop PV 150 kWp", "bus": "bus-04kv", "kind": "pv", "p_mw": 0.12, "sn_mva": 0.15,
+     "catalog_ref": "inv-pv-150kw",
+     "layout": {"x": 200, "y": 520}}
   ],
   "switches": [
     {"id": "cb-tr1-lv", "name": "ACB 1600A", "kind": "CB", "bus": "bus-04kv", "element_type": "transformer", "element": "tr-1",
-     "rated_breaking_ka": 50, "rated_making_ka": 105, "rated_current_a": 1600},
+     "rated_breaking_ka": 50, "rated_making_ka": 105, "rated_current_a": 1600,
+     "catalog_ref": "cb-acb-1600"},
     {"id": "cb-mcc", "name": "MCCB 630A", "kind": "CB", "bus": "bus-04kv", "element_type": "line", "element": "cbl-mcc",
-     "rated_breaking_ka": 36, "rated_making_ka": 75.6, "rated_current_a": 630}
+     "rated_breaking_ka": 36, "rated_making_ka": 75.6, "rated_current_a": 630,
+     "catalog_ref": "cb-mccb-630"}
   ]
 }
