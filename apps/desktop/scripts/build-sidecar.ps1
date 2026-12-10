@@ -42,6 +42,9 @@ $PyArgs = @(
     "--paths", $CoreSrc
     "--collect-data", "pandapower"
     "--collect-submodules", "voltengine"
+    "--collect-submodules", "jinja2"
+    "--hidden-import", "jinja2.ext"
+    "--hidden-import", "markupsafe"
     "--hidden-import", "uvicorn.logging"
     "--hidden-import", "uvicorn.loops"
     "--hidden-import", "uvicorn.loops.auto"
@@ -145,3 +148,4 @@ try {
         $proc.WaitForExit(5000) | Out-Null
     }
 }
+
