@@ -2,7 +2,7 @@
 
 > **Purpose:** let any AI agent (Claude, Codex/ChatGPT, Gemini, Copilot…) pick up the build exactly where the last one stopped.
 > **Rule for whoever works here:** update the *Status board* and *Log* sections before you stop, every time. Keep entries short and dated (Asia/Dhaka, UTC+6).
-> **Last updated:** 2026-12-09, end of session 2 (Claude Opus 5.5). Desktop shell (Unit D) committed; see log.
+> **Last updated:** 2026-12-10, end of session 3 (Kilo lead + delegated units). §7 items 1, 2, 4 and the M3 core (BOM/report/MCP) are implemented and tested, **uncommitted** — review then commit per unit. Desktop sidecar must be rebuilt before release (new core deps: jinja2).
 
 ---
 
@@ -80,6 +80,11 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 | B. Packs | ✅ `7196081` | `volt-pack validate` exit 0 for all 3 packs; `volt-pack lock` leaves `registry.json` unchanged (hashes stable). Catalog spot-check OK (Cu 95 mm² 0.248 Ω/km @90 °C; Icm/Icu = 2.1). |
 | C. Web | ✅ `a0bf8b4` | `npm run lint` ok, `npm test` 8 passed, `npm run build` ok. **Browser-verified** with API: canvas draws the example; LF badges 1.00/1.01/1.01 p.u., TR-1 60 %, cbl-mcc 39 %; SC badges 13.1/27.0/19.0 kA. |
 | D. Desktop | ✅ committed (see log) | PyInstaller sidecar (`118.62 MB`) built + smoke-tested (8799); NSIS installer built (`120.57 MiB`); `voltengine.exe` + `tauri dev` verified (free port, LF converged, no orphan processes after close); pytest 19 passed; web 13 passed. |
+| E. 33 kV cables | ✅ (uncommitted) | 12 records recomputed: C geometrically (26/35 kV, t=8.0 mm, εr 2.3 → 142.5–213.9 nF/km), X +0.012, ampacity ×0.95, R unchanged; `volt-pack validate` ×3 OK, `lock` stable, `test_packs` 7 passed. |
+| F. Violation demo | ✅ (uncommitted) | `examples/overloaded_feeder.volt.json`: LF converges, TR-1 170.3 %, cbl-mcc 209.0 %, MCC 0.828 p.u., critical thermal violations → Problems tab. `test_overloaded_example.py` 2 passed. |
+| G. Fonts | ✅ (uncommitted) | `@fontsource/inter` (400–800 latin) + `jetbrains-mono` (400/600/700 latin) bundled; no Google Fonts. Web lint/test (18)/build pass. |
+| H. M3 core | ✅ (uncommitted) | `reporting/bom.py` (`POST /bom`), `reporting/compliance.py` (`POST /report/compliance`, Jinja2; ANSI template copied in), `mcp_server.py` (`volt-mcp`, tools: list_packs/run_load_flow/run_short_circuit/generate_bom/export_compliance_report), `GET /packs` +sha256/currencies, factory example catalog_refs. Factory BOM: USD 66,540 / BDT 8,117,880 grand. Live MCP stdio smoke OK. |
+| I. M2 rest (lead) | ✅ (uncommitted) | Pack manager: dropdown now fed by `GET /packs` (+ offline fallback) with sidebar pack list (version/Hz/sha/currencies, click to activate, refresh). Project Git: `project/gitversion.py` + `/project/git-init|git-status|git-commit|git-log`, sidebar Git section (init/commit snapshot, saves first). BOM/Report top-bar buttons download JSON/HTML. Core suite **45 passed**, web **18 passed**. |
 
 ### Engineering decisions / gotchas (don't re-litigate)
 - **SC hand-calc:** at the infeed bus Ik'' = S''kQ / (√3·Un) — the c-factor cancels because Z_Q = c·Un²/S''kQ, and R/X only splits |Z_Q|. 250 MVA @ 11 kV → **13.122 kA**. The 14.434 kA (1.1·S/(√3·Un)) in Brief 8 was wrong; the test now asserts 13.122 ± 1e-3.
@@ -88,13 +93,13 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - First load flow after API start takes ~2.5 s (pandapower import); later runs are fast.
 
 ### Known gaps / tech debt
-- `pack-iec-global` 33 kV cables copy the 11 kV X/C values — replace with real 33 kV data (`data_quality` is "typical").
 - `pack-ansi-us` declares ANSI_C37, but the solver only computes IEC 60909 (recorded as a limitation in the pack).
 - BNBC rules are marked "verify" — owner should confirm the clauses.
-- Rule checks never fire on the example (it is healthy); there is no UI test yet that shows a violation end-to-end.
-- Desktop: Inter / JetBrains Mono are no longer loaded from Google Fonts (offline CSP) and are not bundled yet → system font fallback. Bundle them (e.g. `@fontsource/inter`, `@fontsource/jetbrains-mono`).
+- ~~33 kV cables copied 11 kV values~~ ✅ fixed (Unit E). ~~Rule checks never fire on the example~~ ✅ demo added (Unit F). ~~Fonts not bundled~~ ✅ bundled (Unit G, latin subsets).
 - Desktop: PyInstaller `--onefile` sidecar = 119 MB and ~5–6 s cold start (unpacks to temp each launch). Consider `--onedir` as a Tauri resource for faster start. Installer 121 MB.
-- Desktop: not yet exercised by a human: the NSIS install wizard, native Open/Save dialogs, sidecar-crash message in the UI. Windows-only build so far (no macOS/Linux sidecar).
+- **Sidecar rebuild required**: core gained jinja2 + `reporting/`, `project/`, `mcp_server` modules after the Unit D build — run `cd apps/desktop; npm run sidecar` then `npm run build` before any release; smoke-test `/bom` + `/report/compliance` through the bundled exe.
+- Desktop: not yet exercised by a human: the NSIS install wizard, native Open/Save dialogs, sidecar-crash message in the UI, new pack-manager/Git/BOM/Report controls. Windows-only build so far (no macOS/Linux sidecar).
+- Compliance report is HTML only (no PDF via WeasyPrint yet); MCP server is minimal stdio (no auth/transport config, not bundled in desktop).
 - Desktop build: `cd apps/desktop; npm run sidecar` (rebuild the exe after any core change!) then `npm run build`; installer → `apps/desktop/src-tauri/target/release/bundle/nsis/`. Dev: `npm run dev` (uses .venv python, no sidecar rebuild).
 - Untracked and not ours: `.commandcode/` (another tool's folder) and an empty root `package-lock.json` — left alone; ask the owner before deleting.
 
@@ -102,10 +107,11 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 
 > **Product form (owner confirmed 2026-12-09):** VoltEngine is an **offline desktop app**: Tauri v2 shell wrapping the React UI, with the Python FastAPI solver as a local sidecar process. The browser is only a dev/test harness (and a possible later cloud edition). Don't build it as a hosted web app.
 
-1. Rest of M2: Git versioning of the project folder, Standards Pack switcher/manager.
-2. End-to-end violation demo: add an "overloaded" example grid (e.g. `examples/overloaded_feeder.volt.json`) + a check that the Problems tab lists it.
-3. Milestone 3 (see `docs/05_Business_and_Roadmap/`): BOM + multi-currency costing from pack rates; compliance report from the pack's `templates/compliance_report.html.j2`; AI copilot / MCP server (`docs/04_AI_and_Integration/`).
-4. Fix the 33 kV cable data in pack-iec-global.
+1. ~~Rest of M2: Git versioning of the project folder, Standards Pack switcher/manager.~~ ✅ done (Unit I, uncommitted): `/project/git-*` API + sidebar Git section; pack dropdown fed by `GET /packs` + sidebar pack manager.
+2. ~~End-to-end violation demo~~ ✅ done (Unit F): `examples/overloaded_feeder.volt.json` + API/core tests; open it in the app and Run Load Flow → Problems tab lists critical thermal violations.
+3. Milestone 3: ~~BOM + multi-currency costing~~ ✅ (`POST /bom`, USD/BDT/EUR from pack rates) · ~~compliance report~~ ✅ HTML (`POST /report/compliance`; PDF via WeasyPrint still open) · ~~MCP server~~ ✅ (`volt-mcp` stdio, 5 tools; in-app AI copilot panel still open).
+4. ~~Fix the 33 kV cable data in pack-iec-global.~~ ✅ done (Unit E).
+5. Rebuild the desktop sidecar + installer with the new core (jinja2, reporting/, project/) and human-test the desktop app (NSIS wizard, native dialogs, pack manager, Git snapshot, BOM/Report downloads).
 
 ## 8. Log  ← APPEND HERE (newest last)
 
@@ -116,6 +122,7 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - **2026-12-09** Created private repo https://github.com/princekhan7748/voltengine and pushed `main`.
 - **2026-12-09 06:55 (Unit D, Antigravity)** Built `apps/desktop` Tauri v2 shell, PyInstaller `--onefile` sidecar (`118.62 MB`), icon set, and NSIS installer (`120.57 MiB`); integrated `apps/web/src/platform.ts` (Tauri dialog/fs, `api_base_url`, shortcuts, dirty title, sidecar status/events); added `__main__` guard in `app.py`. Verified both release exe and `tauri dev` end-to-end plus `tasklist` cleanup (no commit).
 - **2026-12-09 (review, Claude)** Re-verified with a *graceful* window close (Antigravity had used taskkill): app + both sidecar processes exit, 0 left. Removed unneeded `shell:allow-execute` from the webview capability (Rust spawns the sidecar), untracked `tsconfig.tsbuildinfo`, rebuilt installer, re-tested SC via the bundled sidecar with pack-bd-bnbc. Committed Unit D. M2 desktop shell done.
+- **2026-12-10 (session 3, Kilo lead)** Executed §7 in parallel units (Kilo subagents, disjoint files): E 33 kV cable recompute (C geometric 142.5–213.9 nF/km; delegate caught a ×1e6→×1e12 error in the brief), F overloaded example (TR-1 170 %, cbl-mcc 209 %), G fontsource bundling (latin subsets, Inter 800 added on review), H M3 core (BOM/compliance/MCP + ANSI template + factory catalog_refs). Lead: I pack manager + project Git versioning (`project/gitversion.py`, `/project/git-*`, sidebar UI, BOM/Report buttons), full verification core 45 passed / web 18 passed / pack validate+lock stable / MCP stdio smoke. All **uncommitted** pending owner review; sidecar rebuild still needed.
 
 ## 9. How to resume (for a new agent)
 
