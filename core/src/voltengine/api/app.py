@@ -156,6 +156,7 @@ def short_circuit(payload: dict) -> dict:
         rules=rules,
         fault=payload.get("fault", "3ph"),
         case=payload.get("case", "max"),
+        standard=payload.get("standard"),
     )
     result.pack_id = pack_id
     result.pack_version = pack_version

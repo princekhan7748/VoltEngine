@@ -130,9 +130,25 @@ def run_short_circuit(
     fault: str = "3ph",
     case: str = "max",
     write_back: bool = False,
+    standard: str | None = None,
 ) -> StudyResults:
-    """Calculate IEC 60909 fault duties at in-service buses."""
+    """Calculate fault duties at in-service buses.
+
+    Standard selection: explicit ``standard`` wins, else
+    ``rules["short_circuit"]["standard"]`` (e.g. ANSI_C37 from
+    pack-ansi-us), else IEC 60909 via pandapower.
+    """
     started = time.perf_counter()
+    resolved = standard
+    if resolved is None and isinstance(rules, dict):
+        resolved = (rules.get("short_circuit") or {}).get("standard")
+    if resolved == "ANSI_C37":
+        from voltengine.solvers.ansi_sc import run_ansi_short_circuit
+
+        return run_ansi_short_circuit(
+            grid, rules=rules, fault=fault, case=case,
+            write_back=write_back, started=started,
+        )
     net, ids = to_pandapower(grid)
     results = StudyResults(
         study="short_circuit",

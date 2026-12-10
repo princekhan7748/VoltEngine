@@ -13,4 +13,4 @@ load_flow:
     reference: "NEC informational guidance; not enforceable code requirement"
 short_circuit:
   standard: "ANSI_C37"
-  limitation: "Core solver currently computes IEC 60909; ANSI C37 results require a validated method before compliance use."
+  limitation: "ANSI path computes C37-style symmetrical rms duty (prefault = nominal; no decrement/interrupting duty, motor contribution, taps or phase shift - see solvers/ansi_sc.py). Engineering estimate, not a validated C37.010 reduction; do not use for compliance breaker sizing without independent check."
