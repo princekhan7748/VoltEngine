@@ -2,12 +2,30 @@ schema_version: "1.0"
 pack_id: "pack-bd-bnbc"
 load_flow:
   voltage_drop_percent:
-    total_from_transformer_max: 4.0
-    reference: "BNBC 2020 electrical provisions: verify applicable clause, supply category, and adopted interpretation before compliance use."
+    # BNBC 2020 Part 8: voltage drop from a distribution point to the farthest
+    # load point shall not exceed 2.5% (Sec 1.3.9.2(a); also Sec 1.3.7.2).
+    # This engine measures that path from the transformer LV bus.
+    total_from_transformer_max: 2.5
+    # Reference only (engine does not yet distinguish lighting circuits):
+    # lighting circuits are limited to 30 m unless voltage drop is under 1%
+    # (BNBC 2020 Sec 1.3.4.3(m)).
+    lv_lighting_max: 1.0
+    reference: "BNBC 2020 (S.R.O. 55-Law/2020) Part 8 Ch.1 Sec 1.3.9.2(a), Sec 1.3.7.2, Sec 1.3.4.3(m)"
+# Documented limits, not yet evaluated by the solver (no earthing model):
+# building earthing system resistance "around one ohm" after installation
+# (Sec 1.3.32.7); substation mesh earthing below 0.25 ohm is BPDB
+# pre-commissioning practice (secondary source, not BNBC text).
+earthing:
+  building_system_max_ohm: 1.0
+  substation_mesh_max_ohm: 0.25
+  reference: "BNBC 2020 Sec 1.3.32.7; BPDB pre-commissioning practice"
 conditional_triggers:
   - id: "substation_review_above_50kw"
     description: "Review transformer/substation sizing and approvals for loads above 50 kW"
     condition: "total_load_kw > 50"
     check: "substation_review_required == true"
     severity: "warning"
-    reference: "BNBC_2020; verify applicable authority requirements"
+    # BNBC 2020 Sec 1.3.18.1. Note: secondary reports cite a later government
+    # notification raising the threshold to 80 kW - verify against the current
+    # distribution-company notification before compliance use.
+    reference: "BNBC 2020 Part 8 Sec 1.3.18.1 (11 kV/0.4 kV substation required above 50 kW, 80% load factor)"
