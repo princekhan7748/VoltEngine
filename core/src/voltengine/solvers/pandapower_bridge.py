@@ -115,6 +115,17 @@ def to_pandapower(grid: VoltGrid):
             params["vk0_percent"] = trafo.vk0_percent
         if trafo.vkr0_percent is not None:
             params["vkr0_percent"] = trafo.vkr0_percent
+        if trafo.vk0_percent is not None:
+            # pandapower IEC 60909 zero-sequence transformer modelling needs the
+            # magnetizing data and the zero-sequence HV partition in addition to
+            # vk0/vkr0. The CGM carries none of them, so apply pandapower's
+            # documented defaults (mag0_percent=100, mag0_rx=0, si0_hv_partial=0.9).
+            # Zero-sequence calculation also requires the vector group without the
+            # clock-number phase shift; the shift is carried in shift_degree.
+            params["mag0_percent"] = 100.0
+            params["mag0_rx"] = 0.0
+            params["si0_hv_partial"] = 0.9
+            params["vector_group"] = trafo.vector_group.rstrip("0123456789") or trafo.vector_group
         index = pp.create_transformer_from_parameters(**params)
         record(trafo.id, "trafo", index)
 

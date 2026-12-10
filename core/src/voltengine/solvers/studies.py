@@ -54,6 +54,40 @@ def _isolated_buses(grid: VoltGrid) -> list[str]:
     return sorted(set(adjacency) - reachable)
 
 
+def _missing_zero_sequence(grid: VoltGrid) -> list[str]:
+    """Name grid elements and fields missing zero-sequence data for 1ph faults.
+
+    IEC 60909 single-phase-to-earth faults need zero-sequence data for every
+    in-service source (x0x_max, r0x0_max), line (r0_ohm_per_km, x0_ohm_per_km,
+    c0_nf_per_km) and transformer (vk0_percent, vkr0_percent). Returns one
+    message fragment per incomplete element, empty when nothing is missing.
+    """
+    missing: list[str] = []
+    for source in grid.external_grids:
+        if not source.in_service:
+            continue
+        fields = [name for name in ("x0x_max", "r0x0_max") if getattr(source, name) is None]
+        if fields:
+            missing.append(f"external grid {source.id}: {', '.join(fields)}")
+    for line in grid.lines:
+        if not line.in_service:
+            continue
+        fields = [
+            name
+            for name in ("r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km")
+            if getattr(line, name) is None
+        ]
+        if fields:
+            missing.append(f"line {line.id}: {', '.join(fields)}")
+    for trafo in grid.transformers:
+        if not trafo.in_service:
+            continue
+        fields = [name for name in ("vk0_percent", "vkr0_percent") if getattr(trafo, name) is None]
+        if fields:
+            missing.append(f"transformer {trafo.id}: {', '.join(fields)}")
+    return missing
+
+
 def run_load_flow(
     grid: VoltGrid,
     rules: dict | None = None,
@@ -175,22 +209,29 @@ def run_short_circuit(
             f"for external grid(s): {', '.join(missing)}."
         )
     else:
-        try:
-            sc.calc_sc(net, fault=fault, case=case, ip=True, ith=True)
-            results.converged = True
-            for bus in grid.buses:
-                index = ids.pp_ref(bus.id)
-                if index not in net.res_bus_sc.index:
-                    continue
-                row = net.res_bus_sc.loc[index]
-                results.short_circuit[bus.id] = ShortCircuitBusResult(
-                    ikss_ka=row.ikss_ka,
-                    ip_ka=row.ip_ka,
-                    ith_ka=row.ith_ka,
-                    skss_mw=row.skss_mw,
-                )
-        except Exception as exc:
-            results.messages.append(f"Short-circuit calculation failed: {exc}")
+        missing_z0 = _missing_zero_sequence(grid) if fault == "1ph" else []
+        if missing_z0:
+            results.messages.append(
+                "1ph short-circuit calculation requires zero-sequence data that is not specified: "
+                + "; ".join(missing_z0)
+            )
+        else:
+            try:
+                sc.calc_sc(net, fault=fault, case=case, ip=True, ith=True)
+                results.converged = True
+                for bus in grid.buses:
+                    index = ids.pp_ref(bus.id)
+                    if index not in net.res_bus_sc.index:
+                        continue
+                    row = net.res_bus_sc.loc[index]
+                    results.short_circuit[bus.id] = ShortCircuitBusResult(
+                        ikss_ka=row.ikss_ka,
+                        ip_ka=row.ip_ka,
+                        ith_ka=row.ith_ka,
+                        skss_mw=row.get("skss_mw"),
+                    )
+            except Exception as exc:
+                results.messages.append(f"Short-circuit calculation failed: {exc}")
     results.elapsed_ms = (time.perf_counter() - started) * 1000
     if rules is not None and results.converged:
         from voltengine.checks.rules import evaluate_short_circuit
