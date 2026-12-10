@@ -5,7 +5,7 @@
     "pack-ansi-us": {
       "version": "1.0.0",
       "path": "packs/pack-ansi-us",
-      "sha256": "c3fb9ba5242d1a41513cfab69fb3bfbd05fc08c5751c1bee6fc96239b1bd305b"
+      "sha256": "1b299fb9b6c261c9cc8d8994c96c3c23732d1ff409c6ebdb030e6a44011a1dc3"
     },
     "pack-bd-bnbc": {
       "version": "1.0.0",
@@ -15,7 +15,7 @@
     "pack-iec-global": {
       "version": "1.0.0",
       "path": "packs/pack-iec-global",
-      "sha256": "a238e59cfb4e626de77feffe1933587deaa0ca860072a2e5576f9b76e58306ae"
+      "sha256": "c19280d4f2412ffcb69abe786334ac5152d1a349bfbd69f9543a20f8000e135e"
     }
   }
 }
