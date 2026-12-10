@@ -80,6 +80,19 @@ kbd { padding: 2px 4px; border: 1px solid #475569; border-radius: 3px; color: #c
 .symbol-storage, .symbol-shunt { color: #67e8f9; }
 .symbol-switch { color: #fb7185; }
 .sidebar-footer { margin-top: auto; padding: 12px; border-top: 1px solid var(--border); color: #64748b; font-size: 9px; }
+.pack-manager-section, .git-section { padding: 16px 12px; border-bottom: 1px solid var(--border); }
+.mini-button { padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-raised); color: var(--muted); font-size: 10px; }
+.pack-list { display: grid; gap: 4px; }
+.pack-row { display: grid; gap: 2px; width: 100%; padding: 7px 9px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
+.pack-row:hover { background: #263449; }
+.pack-row.active { border-color: #087c5a; background: #122b3f; }
+.pack-row-title { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-row-meta { color: var(--muted); font-family: "JetBrains Mono", monospace; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-manager-note { margin-top: 7px; color: #64748b; font-size: 9px; line-height: 1.5; }
+.git-status-line { color: var(--muted); font-family: "JetBrains Mono", monospace; font-size: 10px; margin-bottom: 8px; }
+.git-actions { display: flex; gap: 6px; }
+.git-actions button { flex: 1; height: 28px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-raised); color: var(--text); font-size: 10px; }
+.git-actions button:disabled { opacity: .45; cursor: wait; }
 
 .center-panel { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .canvas-title { z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 12px; border-bottom: 1px solid #263449; color: #cbd5e1; font-size: 10px; }

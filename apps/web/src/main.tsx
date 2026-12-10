@@ -23,6 +23,13 @@ import type {
 } from "./model/voltgrid";
 import { SymbolIcon, SldCanvas } from "./diagram";
 import {
+  FALLBACK_PACKS,
+  gitStatusLine,
+  mergePackInfos,
+  projectFolderOf,
+  type PackInfo,
+} from "./model/packs";
+import {
   formatWindowTitle,
   getApiBase,
   getSidecarError,
@@ -33,14 +40,34 @@ import {
   setWindowTitle,
 } from "./platform";
 import { useEditor } from "./store";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/inter/latin-800.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "@fontsource/jetbrains-mono/latin-600.css";
+import "@fontsource/jetbrains-mono/latin-700.css";
 import "@xyflow/react/dist/style.css";
 import "./style.css";
 
-const packs = [
-  { id: "pack-iec-global", title: "IEC Global (50 Hz)", frequency: 50 },
-  { id: "pack-ansi-us", title: "ANSI US (60 Hz)", frequency: 60 },
-  { id: "pack-bd-bnbc", title: "Bangladesh BNBC (50 Hz)", frequency: 50 },
-] as const;
+type GitStatus = {
+  is_repo?: boolean;
+  path?: string;
+  branch?: string;
+  commit_count?: number;
+  dirty_files?: string[];
+};
+
+function downloadTextFile(fileName: string, text: string, mime: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 const palette: Array<{ kind: ElementKind; label: string }> = [
   { kind: "bus", label: "Busbar" },
   { kind: "external_grid", label: "External Grid" },
@@ -232,6 +259,10 @@ function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [sortKey, setSortKey] = useState("id");
   const [sortAscending, setSortAscending] = useState(true);
+  const [packInfos, setPackInfos] = useState<PackInfo[]>(FALLBACK_PACKS);
+  const [packsFromSolver, setPacksFromSolver] = useState(false);
+  const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
+  const [gitBusy, setGitBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const terminatedRef = useRef(false);
 
@@ -292,7 +323,7 @@ function App() {
       const response = await fetch(`${base}/studies/${study}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? packs[0].id }),
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
       });
       if (!response.ok) throw new Error(`Solver API returned HTTP ${response.status}`);
       const result = await response.json() as StudyResults;
@@ -307,6 +338,139 @@ function App() {
       setBusy(false);
     }
   }, [grid, log, resolveApiBase, setResult]);
+
+  const refreshPacks = useCallback(async () => {
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/packs`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setPackInfos(mergePackInfos(await response.json()));
+      setPacksFromSolver(true);
+    } catch {
+      setPackInfos(FALLBACK_PACKS);
+      setPacksFromSolver(false);
+    }
+  }, [resolveApiBase]);
+
+  useEffect(() => {
+    if (solverStatus === "ready") void refreshPacks();
+  }, [solverStatus, refreshPacks]);
+
+  const applyPack = useCallback((pack: PackInfo) => {
+    updateGrid((model) => ({
+      ...model,
+      standards_pack: { id: pack.id, version: pack.version ?? "1.0.0" },
+      frequency_hz: (pack.frequency_hz as 50 | 60 | undefined) ?? model.frequency_hz,
+    }));
+    log("info", `Standards pack: ${pack.id}${pack.version ? ` v${pack.version}` : ""}.`);
+  }, [log, updateGrid]);
+
+  const projectFolder = useMemo(() => projectFolderOf(currentFilePath), [currentFilePath]);
+
+  const refreshGitStatus = useCallback(async () => {
+    if (!projectFolder) {
+      setGitStatus(null);
+      return;
+    }
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/project/git-status?folder=${encodeURIComponent(projectFolder)}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setGitStatus(await response.json() as GitStatus);
+    } catch {
+      setGitStatus(null);
+    }
+  }, [projectFolder, resolveApiBase]);
+
+  useEffect(() => {
+    void refreshGitStatus();
+  }, [refreshGitStatus]);
+
+  const gitInit = useCallback(async () => {
+    if (!projectFolder) return;
+    setGitBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/project/git-init`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder: projectFolder }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? `HTTP ${response.status}`);
+      setGitStatus(payload as GitStatus);
+      log("success", `Git versioning initialised in ${projectFolder}.`);
+    } catch (error) {
+      log("error", `Git init failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setGitBusy(false);
+    }
+  }, [log, projectFolder, resolveApiBase]);
+
+  const gitCommit = useCallback(async () => {
+    if (!projectFolder) return;
+    setGitBusy(true);
+    try {
+      if (dirty) await save(false);
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/project/git-commit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ folder: projectFolder, message: `VoltEngine snapshot — ${grid.name || grid.id}` }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? `HTTP ${response.status}`);
+      setGitStatus(payload as GitStatus);
+      log("success", `Git snapshot committed (${String(payload.commit ?? "").slice(0, 8)}).`);
+    } catch (error) {
+      log("error", `Git commit failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setGitBusy(false);
+    }
+  }, [dirty, grid.id, grid.name, log, projectFolder, resolveApiBase, save]);
+
+  const generateBom = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/bom`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? `HTTP ${response.status}`);
+      const totals = payload.totals ?? {};
+      downloadTextFile("voltengine-bom.json", JSON.stringify(payload, null, 2), "application/json");
+      log("success", `BOM: ${(payload.items ?? []).length} items · ${payload.currency ?? ""} ${totals.grand_total ?? "—"} (material ${totals.material ?? "—"} + installation ${totals.installation ?? "—"}).`);
+    } catch (error) {
+      log("error", `BOM failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
+  const exportReport = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/report/compliance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.detail ?? `HTTP ${response.status}`);
+      }
+      downloadTextFile("compliance-report.html", await response.text(), "text/html");
+      log("success", "Compliance report downloaded (compliance-report.html).");
+    } catch (error) {
+      log("error", `Compliance report failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
 
   useEffect(() => {
     void setWindowTitle(formatWindowTitle(currentFileName, grid.id, dirty));
@@ -513,7 +677,8 @@ function App() {
   }, [results, resultKind, sortAscending, sortKey]);
 
   const violations = results?.violations ?? [];
-  const packId = grid.standards_pack?.id ?? packs[0].id;
+  const packId = grid.standards_pack?.id ?? FALLBACK_PACKS[0].id;
+  const activePack = packInfos.find((pack) => pack.id === packId);
 
   return (
     <div className="app-shell">
@@ -523,9 +688,11 @@ function App() {
           <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>▶ Run Load Flow <kbd>F5</kbd></button>
           <button className="secondary-button" disabled={busy} onClick={() => void runStudy("short-circuit")}>⚡ Short Circuit <kbd>F6</kbd></button>
           <select className="pack-select" aria-label="Standards pack" value={packId} onChange={(event) => {
-            const pack = packs.find((item) => item.id === event.target.value);
-            if (pack) updateGrid((model) => ({ ...model, standards_pack: { id: pack.id, version: "1.0.0" }, frequency_hz: pack.frequency }));
-          }}>{packs.map((pack) => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select>
+            const pack = packInfos.find((item) => item.id === event.target.value);
+            if (pack) applyPack(pack);
+          }}>{packInfos.map((pack) => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select>
+          <button className="quiet-button" disabled={busy} onClick={() => void generateBom()} title="Bill of materials + costing from the active Standards Pack rates">BOM</button>
+          <button className="quiet-button" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
           <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`}><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <button className="quiet-button" onClick={triggerOpen}>Open</button>
           <button className="quiet-button" onClick={() => void save(false)}>Save</button>
@@ -547,6 +714,24 @@ function App() {
               ["Buses", grid.buses?.length], ["Branches", (grid.lines?.length ?? 0) + (grid.transformers?.length ?? 0)],
               ["Loads", grid.loads?.length], ["Sources", (grid.external_grids?.length ?? 0) + (grid.generators?.length ?? 0) + (grid.static_generators?.length ?? 0)],
             ].map(([label, count]) => <div key={label}><b>{count ?? 0}</b><span>{label}</span></div>)}</div>
+          </section>
+          <section className="pack-manager-section">
+            <div className="section-heading"><span>STANDARDS PACKS</span><button className="mini-button" onClick={() => void refreshPacks()} title="Re-read packs from the solver">↻</button></div>
+            <div className="pack-list">{packInfos.map((pack) => (
+              <button key={pack.id} className={`pack-row ${pack.id === packId ? "active" : ""}`} onClick={() => applyPack(pack)}>
+                <span className="pack-row-title">{pack.title}</span>
+                <span className="pack-row-meta">{pack.id}{pack.version ? ` · v${pack.version}` : ""}{pack.frequency_hz ? ` · ${pack.frequency_hz} Hz` : ""}{pack.sha256 ? ` · #${pack.sha256.slice(0, 8)}` : ""}{pack.currencies?.length ? ` · ${pack.currencies.join("/")}` : ""}</span>
+              </button>
+            ))}</div>
+            <div className="pack-manager-note">{packsFromSolver ? "Loaded from solver · click to activate" : "Solver offline — built-in list"}{activePack?.sha256 ? ` · active #${activePack.sha256.slice(0, 8)}` : ""}</div>
+          </section>
+          <section className="git-section">
+            <div className="section-heading"><span>PROJECT GIT</span><span className="eyebrow">{projectFolder ? "FOLDER" : "NO FILE PATH"}</span></div>
+            <div className="git-status-line">{gitStatusLine(gitStatus)}</div>
+            {projectFolder ? <div className="git-actions">
+              <button disabled={gitBusy || gitStatus?.is_repo} onClick={() => void gitInit()}>Init repo</button>
+              <button disabled={gitBusy || !gitStatus?.is_repo} onClick={() => void gitCommit()}>Commit snapshot</button>
+            </div> : <div className="pack-manager-note">Open or save a file in the desktop app to version its folder with Git.</div>}
           </section>
           <section className="palette-section">
             <div className="section-heading"><span>IEC 60617 SYMBOLS</span><span className="eyebrow">DRAG TO CANVAS</span></div>
@@ -605,6 +790,9 @@ function App() {
         <button onClick={() => { setCommandOpen(false); triggerOpen(); }}>Open VoltGrid <kbd>Ctrl O</kbd></button>
         <button onClick={() => { setCommandOpen(false); void save(false); }}>Save VoltGrid <kbd>Ctrl S</kbd></button>
         <button onClick={() => { setCommandOpen(false); void save(true); }}>Save VoltGrid As… <kbd>Ctrl Shift S</kbd></button>
+        <button onClick={() => { setCommandOpen(false); void generateBom(); }}>Bill of materials (BOM)</button>
+        <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
+        <button disabled={!projectFolder} onClick={() => { setCommandOpen(false); void gitCommit(); }}>Commit Git snapshot</button>
         <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
         <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>
       </div></div>}
