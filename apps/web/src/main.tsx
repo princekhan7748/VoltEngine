@@ -956,7 +956,9 @@ function App() {
     <div className="app-shell">
       <header className="titlebar">
         <div className="titlebar-brand" data-tauri-drag-region onDoubleClick={() => void windowToggleMaximize()}>
-          <span className="brand-mark" aria-hidden="true">V</span><strong>VoltEngine</strong>
+          <img className="brand-logo logo-light" src="/logo-mark-light.png" alt="" aria-hidden="true" />
+          <img className="brand-logo logo-dark" src="/logo-mark-dark.png" alt="" aria-hidden="true" />
+          <strong>VoltEngine</strong>
           <span className="crumb-sep">/</span><span className="crumb-label">SLD Editor</span>
         </div>
         <nav className="app-menus" aria-label="Application menus">

@@ -107,7 +107,10 @@ kbd {
 /* ---------- custom title bar ---------- */
 .titlebar { display: flex; align-items: center; gap: 10px; padding-left: 12px; border-bottom: 1px solid var(--border); background: var(--panel); user-select: none; }
 .titlebar-brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.brand-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--accent-button-text); font-size: 14px; font-weight: 800; flex: none; }
+.brand-logo { height: 26px; width: auto; display: block; flex: none; }
+.logo-dark { display: none; }
+[data-theme="dark"] .logo-light { display: none; }
+[data-theme="dark"] .logo-dark { display: block; }
 .titlebar-brand strong { font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
 .titlebar-brand .crumb-sep { color: var(--faint); font-size: 12px; }
 .titlebar-center { flex: 1; min-width: 0; }
