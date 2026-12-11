@@ -2,9 +2,11 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  addAnnotation,
   addLine,
   deleteElement,
   nextId,
+  setAnnotationText,
   type ElementKind,
   type Grid,
 } from "./model/flow";
@@ -45,9 +47,13 @@ import {
   getSidecarError,
   isTauri,
   onSidecarTerminated,
+  onWindowMaximized,
   openGridFile,
   saveGridFile,
   setWindowTitle,
+  windowClose,
+  windowMinimize,
+  windowToggleMaximize,
 } from "./platform";
 import { useEditor } from "./store";
 import "@fontsource/inter/latin-400.css";
@@ -282,6 +288,8 @@ function App() {
   const log = useEditor((state) => state.log);
   const undo = useEditor((state) => state.undo);
   const redo = useEditor((state) => state.redo);
+  const theme = useEditor((state) => state.theme);
+  const setTheme = useEditor((state) => state.setTheme);
   const [apiBase, setApiBase] = useState<string | null>(null);
   const [solverStatus, setSolverStatus] = useState<"starting" | "ready" | "offline">("starting");
   const [busy, setBusy] = useState(false);
@@ -298,6 +306,8 @@ function App() {
   const [targetBusId, setTargetBusId] = useState("");
   const [motorKva, setMotorKva] = useState("100");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [modeTab, setModeTab] = useState<"home" | "sld" | "annotations">("sld");
+  const [windowMaximized, setWindowMaximized] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const rawInput = useRef<HTMLInputElement>(null);
   const compareInput = useRef<HTMLInputElement>(null);
@@ -313,6 +323,45 @@ function App() {
   }, [grid, selectedId]);
   const properties = selected ? specsFor(selected.kind, selected.element) : [];
   const busChoices = (grid.buses ?? []).map((bus) => bus.id);
+  const selectedAnnotation = selectedId
+    ? (grid.annotations ?? []).find((item) => item.id === selectedId) ?? null
+    : null;
+  const annotationsMode = modeTab === "annotations";
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+    void onWindowMaximized((maximized) => {
+      if (!cancelled) setWindowMaximized(maximized);
+    }).then((unsub) => {
+      if (cancelled) unsub();
+      else unlisten = unsub;
+    });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  const closeDetails = useCallback((target: HTMLElement) => {
+    target.closest("details")?.removeAttribute("open");
+  }, []);
+
+  const scrollToId = useCallback((id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const addNote = useCallback(() => {
+    const id = nextId(grid, "note");
+    updateGrid((model) => addAnnotation(model, undefined, "New note", id));
+    setModeTab("annotations");
+    select(id);
+    log("info", `Annotation ${id} added — double-click it on the canvas to edit.`);
+  }, [grid, log, select, updateGrid]);
 
   const resolveApiBase = useCallback(async () => {
     if (apiBase) return apiBase;
@@ -826,10 +875,10 @@ function App() {
   const removeSelected = useCallback(() => {
     if (selectedId) {
       updateGrid((model) => deleteElement(model, selectedId));
-      log("info", `Removed ${selected?.element.id ?? selectedId}.`);
+      log("info", `Removed ${selected?.element.id ?? selectedAnnotation?.id ?? selectedId}.`);
       select(null);
     }
-  }, [log, select, selected, selectedId, updateGrid]);
+  }, [log, select, selected, selectedAnnotation, selectedId, updateGrid]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -905,39 +954,142 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark">V</span><strong>VoltEngine</strong><span className="crumb">/ SLD Editor</span></div>
-        <div className="top-actions">
-          <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>▶ Run Load Flow <kbd>F5</kbd></button>
-          <button className="secondary-button" disabled={busy} onClick={() => void runStudy("short-circuit")}>⚡ Short Circuit <kbd>F6</kbd></button>
-          <select className="pack-select fault-select" aria-label="Fault type" value={faultType} onChange={(event) => setFaultType(event.target.value as FaultType)} title="Fault type for short-circuit, duty and motor-start studies">
-            <option value="3ph">3-phase</option>
-            <option value="1ph">1-phase</option>
-            <option value="2ph">2-phase</option>
-          </select>
-          <select className="pack-select fault-select" aria-label="Fault case" value={faultCase} onChange={(event) => setFaultCase(event.target.value as FaultCase)} title="Maximum or minimum fault level case">
-            <option value="max">Max fault</option>
-            <option value="min">Min fault</option>
-          </select>
-          <select className="pack-select" aria-label="Standards pack" value={packId} onChange={(event) => {
-            const pack = packInfos.find((item) => item.id === event.target.value);
-            if (pack) applyPack(pack);
-          }}>{packInfos.map((pack) => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select>
-          <button className="quiet-button" disabled={busy} onClick={() => void generateBom()} title="Bill of materials + costing from the active Standards Pack rates">BOM</button>
-          <button className="quiet-button" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
-          <button className="quiet-button" disabled={busy} onClick={() => void exportReportPdf()} title="Compliance report (PDF) from the active Standards Pack template">PDF</button>
-          <button className="quiet-button" disabled={busy} onClick={() => void exportXlsx()} title="Study results workbook (.xlsx): load flow + short circuit">XLSX</button>
-          <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`}><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
-          <button className="quiet-button" onClick={triggerOpen}>Open</button>
-          <button className="quiet-button" onClick={() => void save(false)}>Save</button>
-          <input ref={fileInput} hidden type="file" accept=".json,.volt.json" onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void handleOpenedFile(file);
-            event.currentTarget.value = "";
-          }} />
-          <details className="benchmark-menu"><summary>Benchmarks ▾</summary><div className="menu-popover">{benchmarks.map((name) => <button key={name} onClick={() => void loadBenchmark(name)}>{name}</button>)}</div></details>
+      <header className="titlebar">
+        <div className="titlebar-brand" data-tauri-drag-region onDoubleClick={() => void windowToggleMaximize()}>
+          <span className="brand-mark" aria-hidden="true">V</span><strong>VoltEngine</strong>
+          <span className="crumb-sep">/</span><span className="crumb-label">SLD Editor</span>
         </div>
+        <nav className="app-menus" aria-label="Application menus">
+          <details className="app-menu">
+            <summary>File</summary>
+            <div className="menu-dropdown">
+              <button onClick={(e) => { closeDetails(e.currentTarget); triggerOpen(); }}>Open VoltGrid… <kbd>Ctrl O</kbd></button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); void save(false); }}>Save <kbd>Ctrl S</kbd></button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); void save(true); }}>Save As… <kbd>Ctrl ⇧ S</kbd></button>
+              {benchmarks.map((name) => <button key={name} onClick={(e) => { closeDetails(e.currentTarget); void loadBenchmark(name); }}>Load benchmark · {name}</button>)}
+            </div>
+          </details>
+          <details className="app-menu">
+            <summary>Edit</summary>
+            <div className="menu-dropdown">
+              <button onClick={(e) => { closeDetails(e.currentTarget); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>
+              <button disabled={!selected && !selectedAnnotation} onClick={(e) => { closeDetails(e.currentTarget); removeSelected(); }}>Delete selected <kbd>Del</kbd></button>
+              <button disabled={!selected} onClick={(e) => { closeDetails(e.currentTarget); rotateSelected(); }}>Rotate symbol <kbd>R</kbd></button>
+            </div>
+          </details>
+          <details className="app-menu">
+            <summary>View</summary>
+            <div className="menu-dropdown">
+              <button onClick={(e) => { closeDetails(e.currentTarget); setModeTab("home"); }}>Home</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setModeTab("sld"); }}>SLD Editor</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setModeTab("annotations"); }}>Annotations</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setActiveTab("Studies"); setModeTab("sld"); }}>Studies panel</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setActiveTab("Data"); setModeTab("sld"); }}>Spreadsheet (Data)</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setTheme(theme === "light" ? "dark" : "light"); }}>{theme === "light" ? "Switch to dark theme" : "Switch to light theme"}</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setCommandOpen(true); }}>Command palette <kbd>Ctrl K</kbd></button>
+            </div>
+          </details>
+          <details className="app-menu">
+            <summary>Help</summary>
+            <div className="menu-dropdown">
+              <div className="menu-item-text"><span>Keyboard shortcuts</span></div>
+              <div className="menu-note">Ctrl O Open · Ctrl S Save · Ctrl ⇧ S Save As<br />Ctrl K Command palette · Ctrl Z/Y Undo/Redo<br />F5 Load flow · F6 Short circuit · R Rotate<br />Del Delete selected · Esc Close palette</div>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setCommandOpen(true); }}>Open command palette <kbd>Ctrl K</kbd></button>
+            </div>
+          </details>
+        </nav>
+        <div className="titlebar-center" data-tauri-drag-region onDoubleClick={() => void windowToggleMaximize()}>
+          <button className="titlebar-search" onClick={() => setCommandOpen(true)} aria-label="Search and commands (Control K)">
+            <span>Search or run a command…</span><kbd>Ctrl K</kbd>
+          </button>
+        </div>
+        <div className="titlebar-actions">
+          <span className={`solver-pill ${solverStatus === "ready" ? "online" : solverStatus}`} role="status"><i />{solverStatus === "starting" ? "Starting solver…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
+          <button className="primary-button" disabled={busy} onClick={() => void runStudy("load-flow")}>Run Load Flow <kbd>F5</kbd></button>
+          <details className="gear-menu">
+            <summary aria-label="Settings">⚙</summary>
+            <div className="menu-dropdown right">
+              <button onClick={(e) => { closeDetails(e.currentTarget); setTheme(theme === "light" ? "dark" : "light"); }}>{theme === "light" ? "Theme: Light — switch to dark" : "Theme: Dark — switch to light"}</button>
+              <button onClick={(e) => { closeDetails(e.currentTarget); setCommandOpen(true); }}>Command palette <kbd>Ctrl K</kbd></button>
+            </div>
+          </details>
+        </div>
+        {isTauri() && <div className="window-controls">
+          <button className="win-btn" aria-label="Minimise" onClick={() => void windowMinimize()}><svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M1 5.5h9" stroke="currentColor" strokeWidth="1.2" /></svg></button>
+          <button className="win-btn" aria-label={windowMaximized ? "Restore" : "Maximise"} onClick={() => void windowToggleMaximize()}>
+            {windowMaximized
+              ? <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><rect x="1" y="3" width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.1" /><path d="M3 3V1h7v7H8" fill="none" stroke="currentColor" strokeWidth="1.1" /></svg>
+              : <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><rect x="1.5" y="1.5" width="8" height="8" fill="none" stroke="currentColor" strokeWidth="1.1" /></svg>}
+          </button>
+          <button className="win-btn win-close" aria-label="Close" onClick={() => void windowClose()}><svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true"><path d="M1.5 1.5l8 8m0-8l-8 8" stroke="currentColor" strokeWidth="1.2" /></svg></button>
+        </div>}
       </header>
+      <nav className="mode-tabs" aria-label="Modes">
+        <button className={`mode-tab${modeTab === "home" ? " active" : ""}`} onClick={() => setModeTab("home")}>Home</button>
+        <button className={`mode-tab${modeTab === "sld" ? " active" : ""}`} onClick={() => setModeTab("sld")}>SLD Editor</button>
+        <button className="mode-tab" onClick={() => { setModeTab("sld"); setActiveTab("Studies"); scrollToId("sec-analysis"); }}>Studies</button>
+        <button className="mode-tab" disabled={busy} onClick={() => { setModeTab("sld"); void runStudy("short-circuit"); }}>Short Circuit</button>
+        <button className="mode-tab" onClick={() => { setModeTab("sld"); scrollToId("sec-setup"); }}>Standards</button>
+        <button className={`mode-tab${modeTab === "annotations" ? " active" : ""}`} onClick={() => setModeTab("annotations")}>Annotations</button>
+        <button className="mode-tab" onClick={() => { setModeTab("sld"); scrollToId("sec-outputs"); }}>Reports</button>
+        <button className="mode-tab" onClick={() => setModeTab("home")}>Benchmarks</button>
+      </nav>
+      <div className="grouped-toolbar">
+        <section className="toolbar-group" aria-label="Tools">
+          <span className="toolbar-group-title">Tools</span>
+          <div className="toolbar-row">
+            <button className="toolbar-btn" onClick={triggerOpen}>Open</button>
+            <button className="toolbar-btn" onClick={() => void save(false)}>Save</button>
+            <button className="toolbar-btn" onClick={undo}>Undo</button>
+            <button className="toolbar-btn" onClick={redo}>Redo</button>
+            <button className="toolbar-btn" disabled={!selected && !selectedAnnotation} onClick={removeSelected}>Delete</button>
+          </div>
+        </section>
+        <section className="toolbar-group" aria-label="Equipment">
+          <span className="toolbar-group-title">Equipment</span>
+          <div className="toolbar-row toolbar-equip">{palette.map(({ kind, label }) => <button className="toolbar-equip-item" key={kind} draggable onDragStart={(event) => {
+            event.dataTransfer.setData("application/voltengine-element", kind);
+            event.dataTransfer.effectAllowed = "move";
+          }} onClick={() => addElement(kind)} title={`Click or drag to add ${label}`}>
+            <span className={`symbol-frame symbol-${kind}`}><SymbolIcon kind={kind} size={30} /></span><span>{label}</span>
+          </button>)}</div>
+        </section>
+        <section className="toolbar-group" aria-label="Analysis">
+          <span className="toolbar-group-title">Analysis</span>
+          <div className="toolbar-row">
+            <button className="toolbar-btn accent-outline" disabled={busy} onClick={() => void runStudy("load-flow")}>Run Load Flow</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void runStudy("short-circuit")}>Short Circuit</button>
+            <select className="toolbar-select" aria-label="Fault type" value={faultType} onChange={(event) => setFaultType(event.target.value as FaultType)} title="Fault type for short-circuit, duty and motor-start studies">
+              <option value="3ph">3-phase</option><option value="1ph">1-phase</option><option value="2ph">2-phase</option>
+            </select>
+            <select className="toolbar-select" aria-label="Fault case" value={faultCase} onChange={(event) => setFaultCase(event.target.value as FaultCase)} title="Maximum or minimum fault level case">
+              <option value="max">Max fault</option><option value="min">Min fault</option>
+            </select>
+          </div>
+        </section>
+        <section className="toolbar-group" aria-label="Export">
+          <span className="toolbar-group-title">Export</span>
+          <div className="toolbar-row">
+            <button className="toolbar-btn" disabled={busy} onClick={() => void generateBom()} title="Bill of materials + costing from the active Standards Pack rates">BOM</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void exportReportPdf()} title="Compliance report (PDF) from the active Standards Pack template">PDF</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void exportXlsx()} title="Study results workbook (.xlsx): load flow + short circuit">XLSX</button>
+          </div>
+        </section>
+        <section className="toolbar-group" aria-label="Help">
+          <span className="toolbar-group-title">Help</span>
+          <div className="toolbar-row">
+            <button className="toolbar-btn" onClick={() => setCommandOpen(true)}>Commands <kbd>Ctrl K</kbd></button>
+            <button className="toolbar-btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? "Dark theme" : "Light theme"}</button>
+          </div>
+        </section>
+      </div>
+      <input ref={fileInput} hidden type="file" accept=".json,.volt.json" onChange={(event) => {
+        const file = event.target.files?.[0];
+        if (file) void handleOpenedFile(file);
+        event.currentTarget.value = "";
+      }} />
       <div className="workspace">
         <aside className="left-panel">
           <section className="project-card">
@@ -949,7 +1101,12 @@ function App() {
               ["Loads", grid.loads?.length], ["Sources", (grid.external_grids?.length ?? 0) + (grid.generators?.length ?? 0) + (grid.static_generators?.length ?? 0)],
             ].map(([label, count]) => <div key={label}><b>{count ?? 0}</b><span>{label}</span></div>)}</div>
           </section>
-          <section className="pack-manager-section">
+          <nav className="stepper" aria-label="Project sections">
+            {[["Setup", "sec-setup"], ["Model", "sec-model"], ["Analysis", "sec-analysis"], ["Outputs", "sec-outputs"], ["Project Git", "sec-git"], ["MCP Tools", "sec-mcp"]].map(([label, id], index) => (
+              <button key={id} onClick={() => { const el = document.getElementById(id); if (el instanceof HTMLDetailsElement) el.open = true; scrollToId(id); }}><span className="step-n">{index + 1}</span>{label}</button>
+            ))}
+          </nav>
+          <section className="pack-manager-section" id="sec-setup">
             <div className="section-heading"><span>STANDARDS PACKS</span><button className="mini-button" onClick={() => void refreshPacks()} title="Re-read packs from the solver">↻</button></div>
             <div className="pack-list">{packInfos.map((pack) => (
               <button key={pack.id} className={`pack-row ${pack.id === packId ? "active" : ""}`} onClick={() => applyPack(pack)}>
@@ -959,16 +1116,16 @@ function App() {
             ))}</div>
             <div className="pack-manager-note">{packsFromSolver ? "Loaded from solver · click to activate" : "Solver offline — built-in list"}{activePack?.sha256 ? ` · active #${activePack.sha256.slice(0, 8)}` : ""}</div>
           </section>
-          <section className="git-section">
-            <div className="section-heading"><span>PROJECT GIT</span><span className="eyebrow">{projectFolder ? "FOLDER" : "NO FILE PATH"}</span></div>
+          <details className="git-section side-details" id="sec-git">
+            <summary className="section-heading"><span>Project Git</span><span className="eyebrow">{projectFolder ? "Folder" : "No file path"}</span></summary>
             <div className="git-status-line">{gitStatusLine(gitStatus)}</div>
             {projectFolder ? <div className="git-actions">
               <button disabled={gitBusy || gitStatus?.is_repo} onClick={() => void gitInit()}>Init repo</button>
               <button disabled={gitBusy || !gitStatus?.is_repo} onClick={() => void gitCommit()}>Commit snapshot</button>
             </div> : <div className="pack-manager-note">Open or save a file in the desktop app to version its folder with Git.</div>}
-          </section>
-          <section className="mcp-section">
-            <div className="section-heading"><span>MCP TOOLS</span><span className="eyebrow">VOLT-MCP</span></div>
+          </details>
+          <details className="mcp-section side-details" id="sec-mcp">
+            <summary className="section-heading"><span>Automation · MCP</span><span className="eyebrow">volt-mcp</span></summary>
             <div className="tool-list">{MCP_TOOLS.map((tool) => (
               <div key={tool.name} className="tool-row">
                 <div><div className="tool-name">{tool.name}</div><div className="tool-desc">{tool.description}</div></div>
@@ -976,9 +1133,9 @@ function App() {
               </div>
             ))}</div>
             <div className="pack-manager-note">Same tools are exposed to external agents by the <span className="tool-inline">volt-mcp</span> stdio MCP server.</div>
-          </section>
-          <section className="studies-section">
-            <div className="section-heading"><span>ADVANCED STUDIES</span><span className="eyebrow">BATCH 1/2</span></div>
+          </details>
+          <section className="studies-section" id="sec-analysis">
+            <div className="section-heading"><span>Studies &amp; checks</span></div>
             <div className="study-controls">
               <label className="study-field"><span>Target bus</span><select value={resolvedTargetBusId()} onChange={(event) => setTargetBusId(event.target.value)}>{busChoices.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
               <label className="study-field"><span>Motor (kVA)</span><input type="number" step="any" min="0" value={motorKva} onChange={(event) => setMotorKva(event.target.value)} /></label>
@@ -1003,10 +1160,19 @@ function App() {
               if (file) void compareWithFile(file);
               event.currentTarget.value = "";
             }} />
-            <div className="pack-manager-note">Results open in the Studies tab below. Fault type/case in the top bar drives SC, duty and motor studies.</div>
+            <div className="pack-manager-note">Results open in the Studies tab below. Fault type/case in the Analysis toolbar group drives SC, duty and motor studies.</div>
           </section>
-          <section className="palette-section">
-            <div className="section-heading"><span>IEC 60617 SYMBOLS</span><span className="eyebrow">DRAG TO CANVAS</span></div>
+          <section className="pack-manager-section" id="sec-outputs">
+            <div className="section-heading"><span>Outputs</span><span className="eyebrow">from active pack</span></div>
+            <div className="study-file-actions">
+              <button disabled={busy} onClick={() => void generateBom()}>Bill of materials</button>
+              <button disabled={busy} onClick={() => void exportReport()}>Report (HTML)</button>
+              <button disabled={busy} onClick={() => void exportReportPdf()}>Report (PDF)</button>
+              <button disabled={busy} onClick={() => void exportXlsx()}>Results (XLSX)</button>
+            </div>
+          </section>
+          <section className="palette-section" id="sec-model">
+            <div className="section-heading"><span>Symbols</span><span className="eyebrow">IEC 60617 · drag to canvas</span></div>
             <div className="palette-grid">{palette.map(({ kind, label }) => <button className="palette-item" key={kind} draggable onDragStart={(event) => {
               event.dataTransfer.setData("application/voltengine-element", kind);
               event.dataTransfer.effectAllowed = "move";
@@ -1014,16 +1180,106 @@ function App() {
               <span className={`symbol-frame symbol-${kind}`}><SymbolIcon kind={kind} size={32} /></span><span>{label}</span>
             </button>)}</div>
           </section>
-          <div className="sidebar-footer">VoltGrid v1.0 · Autosaved in memory</div>
+          <div className="sidebar-footer">VoltGrid v1.0 · local project file</div>
         </aside>
         <main className="center-panel">
-          <div className="canvas-title"><span>Single-Line Diagram</span><span>{grid.buses?.length ?? 0} buses · {grid.lines?.length ?? 0} lines</span></div>
-          <ReactFlowProvider><SldCanvas onDropElement={addElement} /></ReactFlowProvider>
-          <div className="canvas-legend"><span><i className="legend-dot normal-dot" />Normal</span><span><i className="legend-dot warning-dot" />Warning</span><span><i className="legend-dot critical-dot" />Critical</span></div>
+          <div className="canvas-tabs" role="tablist" aria-label="Canvas views">
+            <button className={`canvas-tab${modeTab === "home" ? " active" : ""}`} onClick={() => setModeTab("home")}>Overview</button>
+            <button className={`canvas-tab${modeTab !== "home" ? " active" : ""}`} onClick={() => setModeTab(annotationsMode ? "annotations" : "sld")}><span className="tab-file-dot" />{currentFileName || "untitled.volt.json"}</button>
+            <button className={`canvas-tab${modeTab !== "home" && activeTab === "Results" && resultKind === "load_flow" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Results"); if (resultKind !== "load_flow") void runStudy("load-flow"); }}>Load Flow</button>
+            <button className={`canvas-tab${modeTab !== "home" && activeTab === "Results" && resultKind === "short_circuit" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Results"); if (resultKind !== "short_circuit") void runStudy("short-circuit"); }}>Short Circuit</button>
+            <button className="canvas-tab" disabled={busy} onClick={() => void generateBom()}>BOM</button>
+            <button className={`canvas-tab${modeTab !== "home" && activeTab === "Data" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Data"); }}>Data</button>
+          </div>
+          {modeTab === "home" ? (
+            <div className="home-view">
+              <div className="home-head">
+                <span className="eyebrow">Overview</span>
+                <h1>{grid.name || grid.id}</h1>
+                <p>{currentFileName || "Unsaved grid"} · {grid.frequency_hz ?? 50} Hz · {grid.sn_mva ?? 100} MVA base{dirty ? " · unsaved changes" : ""}</p>
+              </div>
+              <div className="home-grid">
+                <section className="home-card">
+                  <h2>Project</h2>
+                  <div className="home-counts">
+                    <div><b>{grid.buses?.length ?? 0}</b><span>Buses</span></div>
+                    <div><b>{(grid.lines?.length ?? 0) + (grid.transformers?.length ?? 0)}</b><span>Branches</span></div>
+                    <div><b>{grid.loads?.length ?? 0}</b><span>Loads</span></div>
+                    <div><b>{(grid.external_grids?.length ?? 0) + (grid.generators?.length ?? 0) + (grid.static_generators?.length ?? 0)}</b><span>Sources</span></div>
+                  </div>
+                  <div className="home-status-line" style={{ marginTop: 10 }}><span>{grid.annotations?.length ?? 0} annotation(s)</span><button className="mini-button" onClick={() => setModeTab("annotations")}>Open annotations</button></div>
+                </section>
+                <section className="home-card">
+                  <h2>Solver &amp; standards pack</h2>
+                  <div className="home-status-line"><span className={`pill ${solverStatus === "ready" ? "good" : solverStatus === "starting" ? "neutral" : "bad"}`}>{solverStatus === "ready" ? "Solver ready" : solverStatus === "starting" ? "Solver starting…" : "Solver offline"}</span></div>
+                  <div className="home-row"><span>Active pack</span><span className="mono">{activePack?.title ?? packId}</span></div>
+                  <div className="home-row"><span>Pack version</span><span className="mono">{activePack?.version ?? "—"}</span></div>
+                  <div className="home-row"><span>Frequency</span><span className="mono">{activePack?.frequency_hz ?? grid.frequency_hz ?? 50} Hz</span></div>
+                  <div className="home-row"><span>Checksum</span><span className="mono">{activePack?.sha256 ? `#${activePack.sha256.slice(0, 8)}` : packsFromSolver ? "—" : "built-in list"}</span></div>
+                  <div className="home-actions" style={{ marginTop: 10 }}><button className="toolbar-btn" onClick={() => void refreshPacks()}>Re-read packs</button></div>
+                </section>
+                <section className="home-card">
+                  <h2>Latest study</h2>
+                  {results ? <>
+                    <div className="home-status-line"><span className={`pill ${results.converged ? "good" : "bad"}`}>{resultKind === "load_flow" ? "Load flow" : "Short circuit"} {results.converged ? "converged" : "not converged"}</span></div>
+                    <div className="home-row"><span>Violations</span><span className="mono">{violations.length}</span></div>
+                    <div className="home-row"><span>Solver time</span><span className="mono">{results.elapsed_ms ?? "—"} ms</span></div>
+                    <div className="home-row"><span>Pack</span><span className="mono">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ") || "—"}</span></div>
+                  </> : <>
+                    <div className="home-status-line"><span className="pill neutral">No study results yet</span></div>
+                    <p className="home-sub">Run a load flow to see bus voltages, branch loading and standards violations.</p>
+                  </>}
+                  <div className="home-actions" style={{ marginTop: 10 }}>
+                    <button className="toolbar-btn accent-outline" disabled={busy} onClick={() => void runStudy("load-flow")}>Run Load Flow</button>
+                    <button className="toolbar-btn" disabled={busy} onClick={() => void runStudy("short-circuit")}>Short Circuit</button>
+                  </div>
+                </section>
+                <section className="home-card">
+                  <h2>Quick actions</h2>
+                  <div className="home-actions">
+                    <button className="toolbar-btn" onClick={triggerOpen}>Open…</button>
+                    <button className="toolbar-btn" onClick={() => void save(false)}>Save</button>
+                    <button className="toolbar-btn" disabled={busy} onClick={() => void generateBom()}>BOM</button>
+                    <button className="toolbar-btn" disabled={busy} onClick={() => void exportReportPdf()}>Report PDF</button>
+                    <button className="toolbar-btn" disabled={busy} onClick={() => void exportXlsx()}>Results XLSX</button>
+                    <button className="toolbar-btn" onClick={() => { setModeTab("sld"); setActiveTab("Data"); }}>Spreadsheet</button>
+                  </div>
+                </section>
+                <section className="home-card">
+                  <h2>Benchmarks</h2>
+                  {benchmarks.map((name) => <div className="home-row" key={name}><span className="mono">{name}</span><button onClick={() => void loadBenchmark(name)}>Load</button></div>)}
+                </section>
+                <section className="home-card">
+                  <h2>Annotations</h2>
+                  <div className="home-big">{grid.annotations?.length ?? 0}</div>
+                  <p className="home-sub">Free-text notes pinned to the diagram, saved inside the project file.</p>
+                  <div className="home-actions" style={{ marginTop: 10 }}>
+                    <button className="toolbar-btn" onClick={addNote}>Add note</button>
+                    <button className="toolbar-btn" onClick={() => setModeTab("annotations")}>Manage notes</button>
+                  </div>
+                </section>
+              </div>
+            </div>
+          ) : <>
+            {annotationsMode && <div className="annotation-hint"><span>Annotation mode — double-click a note to edit it, drag to move. Notes save with the project file.</span><button onClick={addNote}>+ Add note</button></div>}
+            <ReactFlowProvider><SldCanvas onDropElement={addElement} /></ReactFlowProvider>
+            <div className="canvas-caption">
+              <span className="caption-counts">{grid.buses?.length ?? 0} buses · {(grid.lines?.length ?? 0) + (grid.transformers?.length ?? 0)} branches · {results ? `${violations.length} model violation${violations.length === 1 ? "" : "s"}` : "model check not run"} · {grid.frequency_hz ?? 50} Hz · {grid.annotations?.length ?? 0} note{(grid.annotations?.length ?? 0) === 1 ? "" : "s"}</span>
+              <span className="canvas-legend"><span><i className="legend-dot normal-dot" />Normal</span><span><i className="legend-dot warning-dot" />Warning</span><span><i className="legend-dot critical-dot" />Critical</span></span>
+            </div>
+          </>}
         </main>
         <aside className="right-panel">
-          <div className="panel-title">Inspector <span>{selected ? selected.element.id : "No selection"}</span></div>
-          {selected ? <div className="inspector-content">
+          <div className="panel-title">Properties <span>{selectedAnnotation ? selectedAnnotation.id : selected ? selected.element.id : "No selection"}</span></div>
+          {selectedAnnotation ? <div className="inspector-content">
+            <div className="selected-card"><div><b>Annotation</b><small>{selectedAnnotation.id} · {Math.round(selectedAnnotation.x ?? 0)}, {Math.round(selectedAnnotation.y ?? 0)}</small></div></div>
+            <div className="property-list">
+              <label className="property-field"><span>Note text</span>
+                <textarea defaultValue={selectedAnnotation.text ?? ""} aria-label="Annotation text" onBlur={(event) => { if (event.target.value !== (selectedAnnotation.text ?? "")) updateGrid((model) => setAnnotationText(model, selectedAnnotation.id, event.target.value)); }} />
+              </label>
+            </div>
+            <button className="delete-button" onClick={removeSelected}>Delete note <kbd>Del</kbd></button>
+          </div> : selected ? <div className="inspector-content">
             <div className="selected-card"><span className={`symbol-frame symbol-${selected.kind}`}><SymbolIcon kind={selected.kind} size={34} /></span><div><b>{elementName(selected.element)}</b><small>{selected.kind.replace("_", " ")} · {selected.element.id}</small></div></div>
             <div className="property-list">{properties.map((spec) => {
               const chooseBus = ["bus", "from_bus", "to_bus", "hv_bus", "lv_bus"].includes(spec.key);
@@ -1037,6 +1293,18 @@ function App() {
             <button className="inspector-action" onClick={rotateSelected}>Rotate symbol <kbd>R</kbd></button>
             <button className="delete-button" onClick={removeSelected}>Delete element <kbd>Del</kbd></button>
           </div> : <div className="empty-inspector"><span>◇</span><b>Select an element</b><p>Choose an equipment symbol on the diagram to inspect and edit its properties.</p></div>}
+          {annotationsMode && !selectedAnnotation && <div className="annotation-list">
+            <div className="section-heading"><span>Annotations</span><button className="mini-button" onClick={addNote}>+ Add note</button></div>
+            {(grid.annotations ?? []).length === 0 && <div className="pack-manager-note">No notes yet. Add one, then drag it on the canvas and double-click to edit.</div>}
+            {(grid.annotations ?? []).map((note) => (
+              <div className="annotation-list-item" key={note.id}>
+                <span className="ann-meta">{note.id} · {Math.round(note.x ?? 0)}, {Math.round(note.y ?? 0)}</span>
+                <textarea defaultValue={note.text ?? ""} aria-label={`Annotation ${note.id}`} onBlur={(event) => { if (event.target.value !== (note.text ?? "")) updateGrid((model) => setAnnotationText(model, note.id, event.target.value)); }} />
+                <button onClick={() => { select(note.id); setModeTab("annotations"); }}>Select on canvas</button>
+                <button onClick={() => updateGrid((model) => deleteElement(model, note.id))}>Delete note</button>
+              </div>
+            ))}
+          </div>}
         </aside>
       </div>
       <section className="bottom-drawer">
@@ -1073,6 +1341,19 @@ function App() {
           </div>}
         </div>
       </section>
+      <footer className="statusbar">
+        <div className="status-left">
+          <span className={`status-dot ${solverStatus === "ready" ? "online" : solverStatus === "starting" ? "starting" : ""}`} />
+          <span>{solverStatus === "starting" ? "Solver starting…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
+          <span className="status-sep">|</span>
+          <span>{activePack?.title ?? packId} ({grid.frequency_hz ?? 50} Hz)</span>
+        </div>
+        <div className="status-right">
+          <span>{grid.annotations?.length ?? 0} note{(grid.annotations?.length ?? 0) === 1 ? "" : "s"}</span>
+          <button className="mini-button" onClick={() => setTheme(theme === "light" ? "dark" : "light")} title="Toggle theme">{theme === "light" ? "Light" : "Dark"} theme</button>
+          <span>{dirty ? "Unsaved changes" : "Saved"}</span>
+        </div>
+      </footer>
       {commandOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCommandOpen(false); }}><div className="command-dialog"><div className="command-title">Command palette <kbd>Ctrl K</kbd></div>
         <button onClick={() => { setCommandOpen(false); void runStudy("load-flow"); }}>▶ Run Load Flow <kbd>F5</kbd></button>
         <button onClick={() => { setCommandOpen(false); void runStudy("short-circuit"); }}>⚡ Run Short Circuit <kbd>F6</kbd></button>
@@ -1089,6 +1370,9 @@ function App() {
         <button onClick={() => { setCommandOpen(false); setActiveTab("Data"); }}>Open spreadsheet (Data tab)</button>
         <button onClick={() => { setCommandOpen(false); rawInput.current?.click(); }}>Import PSS/E RAW…</button>
         <button disabled={!projectFolder} onClick={() => { setCommandOpen(false); void gitCommit(); }}>Commit Git snapshot</button>
+        <button onClick={() => { setCommandOpen(false); setModeTab("home"); }}>Go to Home overview</button>
+        <button onClick={() => { setCommandOpen(false); addNote(); }}>Add annotation note</button>
+        <button onClick={() => { setCommandOpen(false); setTheme(theme === "light" ? "dark" : "light"); }}>Toggle light/dark theme</button>
         <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
         <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>
       </div></div>}

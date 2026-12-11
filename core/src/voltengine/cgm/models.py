@@ -277,6 +277,15 @@ class PackRef(_Base):
     version: str = "1.0.0"
 
 
+class Annotation(_Base):
+    """Free-text note pinned to the diagram canvas (not an electrical element)."""
+
+    id: Id
+    text: str = ""
+    x: float = 0.0
+    y: float = 0.0
+
+
 class VoltGrid(_Base):
     schema_version: Literal["1.0"] = SCHEMA_VERSION
     id: Id
@@ -296,6 +305,9 @@ class VoltGrid(_Base):
     storages: list[Storage] = Field(default_factory=list)
     shunts: list[Shunt] = Field(default_factory=list)
     switches: list[Switch] = Field(default_factory=list)
+    annotations: list[Annotation] = Field(
+        default_factory=list, description="Free-text diagram annotations pinned to canvas coordinates"
+    )
 
     results: dict[str, StudyResults] = Field(
         default_factory=dict, description="Last results per study name"
@@ -329,6 +341,10 @@ class VoltGrid(_Base):
             if el.id in seen:
                 raise ValueError(f"duplicate element id: {el.id!r}")
             seen.add(el.id)
+        for ann in self.annotations:
+            if ann.id in seen:
+                raise ValueError(f"duplicate annotation id: {ann.id!r}")
+            seen.add(ann.id)
 
         buses = self.bus_ids()
 

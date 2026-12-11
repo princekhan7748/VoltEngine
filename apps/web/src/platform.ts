@@ -189,3 +189,37 @@ export async function onSidecarTerminated(
     handler(event.payload);
   });
 }
+
+/**
+ * Frameless-window controls for the custom title bar. All are no-ops outside
+ * Tauri (browser dev/preview keeps native browser chrome and hides the buttons).
+ */
+export async function windowMinimize(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().minimize();
+}
+
+export async function windowToggleMaximize(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().toggleMaximize();
+}
+
+export async function windowClose(): Promise<void> {
+  if (!isTauri()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().close();
+}
+
+export async function onWindowMaximized(
+  handler: (maximized: boolean) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const win = getCurrentWindow();
+  handler(await win.isMaximized());
+  return await win.onResized(async () => {
+    handler(await win.isMaximized());
+  });
+}

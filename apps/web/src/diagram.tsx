@@ -15,10 +15,15 @@ import {
   type NodeChange,
   type OnSelectionChangeParams,
 } from "@xyflow/react";
-import { useCallback, useMemo } from "react";
-import { addLine, gridToFlow, type ElementKind, type FlowEdge, type FlowNode } from "./model/flow";
+import { useCallback, useMemo, useState } from "react";
+import { addLine, gridToFlow, setAnnotationText, type ElementKind, type FlowEdge, type FlowNode } from "./model/flow";
 import { loadingTone, voltageTone } from "./model/results";
 import { useEditor } from "./store";
+
+const CANVAS_THEMES = {
+  light: { accent: "#2BB889", dots: "#DCE4E9", wire: "#53616D", minimapNode: "#2BB889", minimapOther: "#9AA8B5", mask: "rgba(32,38,45,.12)" },
+  dark: { accent: "#35C48F", dots: "#2A3B49", wire: "#93A7B8", minimapNode: "#35C48F", minimapOther: "#64798B", mask: "rgba(0,0,0,.5)" },
+} as const;
 
 const equipmentSymbols: Record<ElementKind, string> = {
   bus: "bus",
@@ -83,7 +88,7 @@ function SldNode({ data, selected }: NodeProps<FlowNode>) {
         <><Handle type="target" position={Position.Top} id="hv" /><Handle type="target" position={Position.Bottom} id="lv" />
           <div className="transformer-symbol"><span /><span /></div></>
       ) : (
-        <><Handle type="target" position={Position.Top} id="equipment" /><SymbolIcon kind={data.elementKind} size={34} /></>
+        <><Handle type="target" position={Position.Top} id="equipment" /><SymbolIcon kind={data.elementKind as ElementKind} size={34} /></>
       )}
       <span className="equipment-title">{data.label}</span>
       {result}
@@ -114,11 +119,48 @@ function SldEdge(props: EdgeProps<FlowEdge>) {
   );
 }
 
-const nodeTypes = { sld: SldNode };
+const nodeTypes = { sld: SldNode, annotation: AnnotationNode };
 const edgeTypes = { sld: SldEdge };
+
+function AnnotationNode({ id, data, selected }: NodeProps<FlowNode>) {
+  const updateGrid = useEditor((state) => state.updateGrid);
+  const [editing, setEditing] = useState(false);
+  const text = data.text ?? data.label ?? "";
+  const commit = (value: string) => {
+    setEditing(false);
+    if (value !== text) updateGrid((model) => setAnnotationText(model, id, value));
+  };
+  return (
+    <div
+      className={`annotation-node${selected ? " selected" : ""}`}
+      title="Double-click to edit · drag to move"
+      onDoubleClick={(event) => { event.stopPropagation(); setEditing(true); }}
+    >
+      {editing ? (
+        <textarea
+          className="nodrag nopan"
+          autoFocus
+          defaultValue={text}
+          aria-label="Annotation text"
+          onBlur={(event) => commit(event.target.value)}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              commit((event.target as HTMLTextAreaElement).value);
+            }
+            if (event.key === "Escape") setEditing(false);
+          }}
+        />
+      ) : (text || "Note")}
+    </div>
+  );
+}
 
 export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind, position: { x: number; y: number }) => void }) {
   const grid = useEditor((state) => state.grid);
+  const themeMode = useEditor((state) => state.theme);
+  const canvasTheme = CANVAS_THEMES[themeMode];
   const results = useEditor((state) => state.results);
   const selectedId = useEditor((state) => state.selectedId);
   const select = useEditor((state) => state.select);
@@ -221,13 +263,13 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
         fitViewOptions={{ padding: 0.22 }}
         snapToGrid
         snapGrid={[16, 16]}
-        connectionLineStyle={{ stroke: "#38bdf8", strokeWidth: 2 }}
+        connectionLineStyle={{ stroke: canvasTheme.accent, strokeWidth: 2 }}
         defaultEdgeOptions={{ type: "sld" }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#334155" />
+        <Background variant={BackgroundVariant.Dots} gap={18} size={1} color={canvasTheme.dots} />
         <Controls position="bottom-left" showInteractive={false} />
-        <MiniMap position="bottom-right" nodeColor={(item) => item.type === "sld" ? "#10b981" : "#64748b"} maskColor="rgba(15,23,42,.7)" />
+        <MiniMap position="bottom-right" nodeColor={(item) => item.type === "sld" ? canvasTheme.accent : canvasTheme.minimapOther} maskColor={canvasTheme.mask} />
       </ReactFlow>
     </div>
   );

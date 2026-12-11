@@ -65,4 +65,12 @@ describe("editor store study results", () => {
     expect(useEditor.getState().results).toBeNull();
     expect(useEditor.getState().past).toHaveLength(1);
   });
+
+  it("defaults to the light theme and toggles to dark", () => {
+    expect(useEditor.getState().theme).toBe("light");
+    useEditor.getState().setTheme("dark");
+    expect(useEditor.getState().theme).toBe("dark");
+    useEditor.getState().setTheme("light");
+    expect(useEditor.getState().theme).toBe("light");
+  });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { addLine, applyFlowNodeChanges, deleteElement, gridToFlow, type Grid } from "./flow";
+import { addAnnotation, addLine, applyFlowNodeChanges, deleteElement, gridToFlow, setAnnotationText, type Grid } from "./flow";
 
 const sample = JSON.parse(
   readFileSync(fileURLToPath(new URL("../../../../examples/factory_substation.volt.json", import.meta.url)), "utf8"),
@@ -41,5 +41,27 @@ describe("flow model conversion", () => {
     expect(updated.lines).toHaveLength(0);
     expect(updated.loads?.some((item) => item.bus === "bus-04kv")).toBe(false);
     expect(updated.switches?.some((item) => item.bus === "bus-04kv" || item.element === "tr-1")).toBe(false);
+  });
+
+  it("round trips annotations as draggable canvas nodes", () => {
+    const withNote = addAnnotation(sample, { x: 130, y: 260 }, "Check cooler duty");
+    expect(withNote.annotations).toHaveLength(1);
+    const noteId = withNote.annotations?.[0].id ?? "";
+    expect(noteId).toMatch(/^note-/);
+    const flow = gridToFlow(withNote);
+    expect(flow.nodes.find((item) => item.id === noteId)).toMatchObject({
+      type: "annotation",
+      position: { x: 130, y: 260 },
+      data: { elementKind: "annotation", text: "Check cooler duty" },
+    });
+    const moved = applyFlowNodeChanges(withNote, [
+      { type: "position", id: noteId, position: { x: 200, y: 300 } },
+    ]);
+    expect(moved.annotations?.[0]).toMatchObject({ x: 200, y: 300, text: "Check cooler duty" });
+    const edited = setAnnotationText(moved, noteId, "Updated note");
+    expect(edited.annotations?.[0].text).toBe("Updated note");
+    const removed = deleteElement(edited, noteId);
+    expect(removed.annotations).toHaveLength(0);
+    expect(gridToFlow(sample).nodes.some((item) => item.type === "annotation")).toBe(false);
   });
 });

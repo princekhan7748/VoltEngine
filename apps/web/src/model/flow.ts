@@ -1,5 +1,6 @@
 import type { Edge, Node, NodeChange } from "@xyflow/react";
 import type {
+  Annotation,
   Bus,
   EdgeLayout,
   ExternalGrid,
@@ -29,8 +30,9 @@ export type ElementKind =
 
 export interface FlowNodeData extends Record<string, unknown> {
   elementId: string;
-  elementKind: ElementKind;
+  elementKind: ElementKind | "annotation";
   label: string;
+  text?: string;
   width?: number;
   rotation?: 0 | 90 | 180 | 270;
   voltage?: number;
@@ -200,6 +202,15 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       });
     });
 
+  (grid.annotations ?? []).forEach((item: Annotation) => {
+    nodes.push({
+      id: item.id,
+      type: "annotation",
+      position: { x: item.x ?? 0, y: item.y ?? 0 },
+      data: { elementId: item.id, elementKind: "annotation", label: item.text ?? "", text: item.text ?? "" },
+    });
+  });
+
   return { nodes, edges };
 }
 
@@ -230,6 +241,11 @@ export function applyFlowNodeChanges(grid: Grid, changes: NodeChange<FlowNode>[]
     generators: updateNodeLayouts(grid.generators, positions),
     storages: updateNodeLayouts(grid.storages, positions),
     shunts: updateNodeLayouts(grid.shunts, positions),
+    annotations: (grid.annotations ?? []).map((item) =>
+      positions.has(item.id)
+        ? { ...item, ...positions.get(item.id) }
+        : item,
+    ),
   };
 }
 
@@ -270,6 +286,7 @@ export function deleteElement(grid: Grid, elementId: string): Grid {
   const bus = (grid.buses ?? []).some((item) => item.id === elementId);
   const result: Grid = {
     ...grid,
+    annotations: (grid.annotations ?? []).filter((item) => item.id !== elementId),
     buses: (grid.buses ?? []).filter((item) => item.id !== elementId),
     external_grids: (grid.external_grids ?? []).filter((item) => item.id !== elementId && (!bus || item.bus !== elementId)),
     lines: (grid.lines ?? []).filter((item) => item.id !== elementId && (!bus || (item.from_bus !== elementId && item.to_bus !== elementId))),
@@ -306,9 +323,26 @@ export function nextId(grid: Grid, prefix: string): string {
     ...(grid.storages ?? []),
     ...(grid.shunts ?? []),
     ...(grid.switches ?? []),
+    ...(grid.annotations ?? []),
   ].map((item) => item.id);
   let index = 1;
   while (ids.includes(`${prefix}-${index}`)) index += 1;
   return `${prefix}-${index}`;
+}
+
+export function addAnnotation(grid: Grid, position?: { x: number; y: number }, text = "New note", id?: string): Grid {
+  const annotationId = id ?? nextId(grid, "note");
+  const existing = grid.annotations ?? [];
+  const x = position?.x ?? 220 + (existing.length % 4) * 40;
+  const y = position?.y ?? 200 + existing.length * 36;
+  const annotation: Annotation = { id: annotationId, text, x, y };
+  return { ...grid, annotations: [...existing, annotation], results: grid.results };
+}
+
+export function setAnnotationText(grid: Grid, annotationId: string, text: string): Grid {
+  return {
+    ...grid,
+    annotations: (grid.annotations ?? []).map((item) => (item.id === annotationId ? { ...item, text } : item)),
+  };
 }
 

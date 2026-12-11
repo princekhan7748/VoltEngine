@@ -206,6 +206,14 @@ export type RatedBreakingKa = number | null;
 export type RatedMakingKa = number | null;
 export type RatedCurrentA = number | null;
 export type Switches = Switch[];
+export type Id12 = string;
+export type Text = string;
+export type X2 = number;
+export type Y2 = number;
+/**
+ * Free-text diagram annotations pinned to canvas coordinates
+ */
+export type Annotations = Annotation[];
 export type Study = "load_flow" | "short_circuit";
 export type Converged = boolean;
 export type Solver = string;
@@ -261,6 +269,7 @@ export interface VoltGridV10 {
   storages?: Storages;
   shunts?: Shunts;
   switches?: Switches;
+  annotations?: Annotations;
   results?: Results;
 }
 export interface PackRef {
@@ -504,6 +513,15 @@ export interface Switch {
 }
 export interface Tags9 {
   [k: string]: string;
+}
+/**
+ * Free-text note pinned to the diagram canvas (not an electrical element).
+ */
+export interface Annotation {
+  id: Id12;
+  text?: Text;
+  x?: X2;
+  y?: Y2;
 }
 /**
  * Last results per study name

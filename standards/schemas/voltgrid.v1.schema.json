@@ -1,5 +1,38 @@
 {
   "$defs": {
+    "Annotation": {
+      "additionalProperties": false,
+      "description": "Free-text note pinned to the diagram canvas (not an electrical element).",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "x": {
+          "default": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "default": 0.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Annotation",
+      "type": "object"
+    },
     "BranchResult": {
       "additionalProperties": false,
       "properties": {
@@ -1761,6 +1794,14 @@
         "$ref": "#/$defs/Switch"
       },
       "title": "Switches",
+      "type": "array"
+    },
+    "annotations": {
+      "description": "Free-text diagram annotations pinned to canvas coordinates",
+      "items": {
+        "$ref": "#/$defs/Annotation"
+      },
+      "title": "Annotations",
       "type": "array"
     },
     "results": {

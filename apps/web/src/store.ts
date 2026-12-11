@@ -6,6 +6,17 @@ import type { StudyResults } from "./model/voltgrid";
 
 type LogEntry = { time: string; level: "info" | "error" | "success"; text: string };
 type FileMeta = { filePath?: string | null; fileName?: string | null };
+export type Theme = "light" | "dark";
+
+const THEME_KEY = "voltengine-theme";
+
+function initialTheme(): Theme {
+  try {
+    return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
 type EditorState = {
   grid: Grid;
   results: StudyResults | null;
@@ -26,11 +37,22 @@ type EditorState = {
   log: (level: LogEntry["level"], text: string) => void;
   undo: () => void;
   redo: () => void;
+  theme: Theme;
+  setTheme: (theme: Theme) => void;
 };
 
 const initialGrid = sample as Grid;
 
 export const useEditor = create<EditorState>((set) => ({
+  theme: initialTheme(),
+  setTheme: (theme) => {
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // storage unavailable (private mode): theme applies for this session only
+    }
+    set({ theme });
+  },
   grid: initialGrid,
   results: null,
   resultKind: null,
