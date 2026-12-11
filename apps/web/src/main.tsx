@@ -55,6 +55,7 @@ import {
   windowMinimize,
   windowToggleMaximize,
 } from "./platform";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { useEditor } from "./store";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
@@ -1382,4 +1383,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<ErrorBoundary><App /></ErrorBoundary>);

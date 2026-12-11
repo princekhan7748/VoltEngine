@@ -13,7 +13,6 @@ import {
   type EdgeProps,
   type NodeProps,
   type NodeChange,
-  type OnSelectionChangeParams,
 } from "@xyflow/react";
 import { useCallback, useMemo, useState } from "react";
 import { addLine, gridToFlow, setAnnotationText, type ElementKind, type FlowEdge, type FlowNode } from "./model/flow";
@@ -202,8 +201,16 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
     };
   }), [baseEdges, results, selectedId, updateGrid]);
 
+  const persistNodePosition = useCallback((id: string, position: { x: number; y: number }) => {
+    applyNodeChanges([{ id, type: "position", position, dragging: false }]);
+  }, [applyNodeChanges]);
+
   const onNodesChange = useCallback((changes: NodeChange<FlowNode>[]) => {
-    applyNodeChanges(changes);
+    // Positions are persisted from the drag-stop handlers below. React Flow also
+    // emits position changes while measuring a newly mounted node; feeding those
+    // back into the grid starts a render loop that hits React error #185.
+    const structural = changes.filter((change) => change.type !== "position");
+    if (structural.length) applyNodeChanges(structural);
   }, [applyNodeChanges]);
 
   const onConnect = useCallback((connection: Connection) => {
@@ -256,8 +263,11 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
+        onNodeDragStop={(_, node) => persistNodePosition(node.id, node.position)}
+        onSelectionDragStop={(_, moved) => moved.forEach((node) => persistNodePosition(node.id, node.position))}
+        onNodeClick={(_, node) => select(node.id)}
+        onEdgeClick={(_, edge) => select(edge.id)}
         onConnect={onConnect}
-        onSelectionChange={({ nodes: selectedNodes, edges: selectedEdges }: OnSelectionChangeParams<FlowNode, FlowEdge>) => select(selectedNodes[0]?.id ?? selectedEdges[0]?.id ?? null)}
         onPaneClick={() => select(null)}
         fitView
         fitViewOptions={{ padding: 0.22 }}

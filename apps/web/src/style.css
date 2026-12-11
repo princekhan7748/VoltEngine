@@ -104,6 +104,41 @@ kbd {
 
 .app-shell { height: 100vh; display: grid; grid-template-rows: 42px 44px 98px minmax(0, 1fr) 236px 28px; background: var(--bg); color: var(--text); }
 
+.fatal-error {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  max-width: 560px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px;
+  color: var(--text);
+}
+.fatal-error h1 { margin: 0; font-size: 20px; font-weight: 650; }
+.fatal-error p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.fatal-error pre {
+  max-height: 200px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font: 12px/1.5 "JetBrains Mono", monospace;
+  white-space: pre-wrap;
+}
+.fatal-error button {
+  justify-self: start;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-button-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 /* ---------- custom title bar ---------- */
 .titlebar { display: flex; align-items: center; gap: 10px; padding-left: 12px; border-bottom: 1px solid var(--border); background: var(--panel); user-select: none; }
 .titlebar-brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }

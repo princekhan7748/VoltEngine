@@ -142,6 +142,15 @@ try {
         throw "Load flow did not converge: $($result | ConvertTo-Json -Depth 5)"
     }
     Write-Host "Load flow smoke test OK: converged=$($result.converged), pack_id=$($result.pack_id), elapsed_ms=$($result.elapsed_ms)"
+
+    foreach ($benchmarkName in @("ieee9", "ieee14", "ieee30", "ieee33bw")) {
+        $benchmarkUrl = "http://127.0.0.1:$SmokePort/benchmarks/$benchmarkName"
+        $benchmark = Invoke-RestMethod -Uri $benchmarkUrl -Method Get -TimeoutSec 30
+        if (-not $benchmark.buses -or $benchmark.buses.Count -eq 0) {
+            throw "Benchmark smoke test failed: $benchmarkName returned no buses."
+        }
+        Write-Host "Benchmark smoke test OK: $benchmarkName ($($benchmark.buses.Count) buses)"
+    }
 } finally {
     if ($null -eq $prevPort) { Remove-Item Env:VOLTENGINE_PORT -ErrorAction SilentlyContinue } else { $env:VOLTENGINE_PORT = $prevPort }
     if ($null -eq $prevStandards) { Remove-Item Env:VOLTENGINE_STANDARDS -ErrorAction SilentlyContinue } else { $env:VOLTENGINE_STANDARDS = $prevStandards }
