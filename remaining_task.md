@@ -103,7 +103,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [ ] **E4. Compliance dashboard** loading pass/fail checks from `rules.yaml` with one-click report.
 - [ ] **E5. Report contents:** SLD image, LF, SC, cable schedule, arc-flash labels; DOCX export.
 - [ ] **E6. Regional filing templates** (BNBC/RAJUK/DPDC/DESCO first; EU/CEA/GCC later).
-- [ ] **E7. BOM coverage** for every element; explicit unknown/uncosted warnings.
+- [x] **E7. BOM coverage** for every element; explicit unknown/uncosted warnings. — Done (session 8): `reporting/bom.py::generate_bom` now covers generators, storages and shunts alongside lines/transformers/switches/static gens, returns per-collection `coverage` (considered/priced/skipped) and a `warnings` list (uncosted elements by name, catalog-type mismatches, zero-priced refs, out-of-scope buses/loads/external grids); XLSX Totals sheet shows coverage + warning detail. `test_bom_export.py` 6 passed.
 
 ### F. Equipment arsenal
 

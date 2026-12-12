@@ -106,6 +106,18 @@ def bom_workbook_bytes(bom: dict[str, Any]) -> bytes:
     summary.append(["Grand total", totals.get("grand_total")])
     summary.append(["Priced items", len(bom.get("items", []))])
     summary.append(["Skipped (no catalog_ref / no rate)", len(bom.get("skipped", []))])
+    coverage = bom.get("coverage") or {}
+    if coverage:
+        considered = sum(s.get("considered", 0) for s in coverage.values())
+        priced = sum(s.get("priced", 0) for s in coverage.values())
+        summary.append(["Coverage (priced / considered costable)", f"{priced} / {considered}"])
+    warnings = bom.get("warnings") or []
+    summary.append(["Warnings", len(warnings)])
+    if warnings:
+        summary.append([])
+        summary.append(["Warnings detail"])
+        for warning in warnings:
+            summary.append(["Warning", warning])
 
     buffer = io.BytesIO()
     workbook.save(buffer)
