@@ -384,6 +384,9 @@ function App() {
   const [rateMaterialCost, setRateMaterialCost] = useState("");
   const [rateInstallationCost, setRateInstallationCost] = useState("");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogKind, setCatalogKind] = useState("");
+  const [catalogHits, setCatalogHits] = useState<Record<string, unknown>[]>([]);
   const [tccReport, setTccReport] = useState<TccReport | null>(null);
   const [tccBusy, setTccBusy] = useState(false);
   const [relayBus, setRelayBus] = useState("");
@@ -1110,6 +1113,55 @@ function App() {
     }
   }, [bomCurrency, grid.standards_pack?.id, log, packInfos, rateInstallationCost, rateItemId, rateMaterialCost, ratePackDir, resolveApiBase]);
 
+  const runDashboard = useCallback(async () => {
+    setBusy(true);
+    log("info", "Compliance dashboard started.");
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/report/dashboard`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const summary = summarizeAnalysis("dashboard", payload);
+      setAnalysis({ title: "Compliance dashboard", action: "dashboard", payload, summary });
+      setActiveTab("Studies");
+      log(payload.overall === "fail" ? "error" : "success", summary[0] ?? "Dashboard finished.");
+    } catch (error) {
+      log("error", `Dashboard failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
+  const searchCatalog = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/packs/catalog-search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id,
+          query: catalogQuery,
+          ...(catalogKind ? { kind: catalogKind } : {}),
+          limit: 50,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const hits = Array.isArray(payload.hits) ? (payload.hits as Record<string, unknown>[]) : [];
+      setCatalogHits(hits);
+      log("success", `Catalog search: ${hits.length} hit(s) in ${String(payload.pack_id ?? "pack")}.`);
+    } catch (error) {
+      log("error", `Catalog search failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [catalogKind, catalogQuery, grid.standards_pack?.id, log, resolveApiBase]);
+
   const resolvedTargetBusId = useCallback(() => {
     if (targetBusId) return targetBusId;
     if (selected?.kind === "bus") return selected.element.id;
@@ -1799,6 +1851,17 @@ function App() {
               </button>
             ))}</div>
             <div className="pack-manager-note">{packsFromSolver ? "Loaded from solver · click to activate" : "Solver offline — built-in list"}{activePack?.sha256 ? ` · active #${activePack.sha256.slice(0, 8)}` : ""}</div>
+            <label className="study-field"><span>Catalog search</span><input value={catalogQuery} onChange={(event) => setCatalogQuery(event.target.value)} placeholder="e.g. 95 mm² cable, MCCB, Dyn11…" onKeyDown={(event) => { if (event.key === "Enter") void searchCatalog(); }} /></label>
+            <label className="study-field"><span>Catalog kind</span><select value={catalogKind} onChange={(event) => setCatalogKind(event.target.value)}><option value="">All kinds</option>{["cables", "transformers", "breakers", "inverters", "generators", "storage", "shunts"].map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select></label>
+            <div className="study-file-actions">
+              <button disabled={busy} onClick={() => void searchCatalog()}>Search catalog</button>
+            </div>
+            {catalogHits.length > 0 && <div>{catalogHits.map((hit, index) => (
+              <button key={`${String(hit.id ?? "hit")}-${index}`} className="pack-row" title={JSON.stringify(hit)} onClick={() => select(hit.id as string)}>
+                <span className="pack-row-title">{String(hit.id ?? "—")}</span>
+                <span className="pack-row-meta">{String(hit.kind ?? "")} · {String(hit.name ?? "")}</span>
+              </button>))}</div>}
+            {catalogHits.length === 0 && <div className="pack-manager-note">Search the active pack catalog (cables, transformers, breakers…); click a hit to select it in the project if it matches an element id.</div>}
           </section>
           <details className="project-section side-details" id="sec-project" open>
             <summary className="section-heading"><span>Project</span><span className="eyebrow">{voltProjectDir ? "Folder" : "No folder"}</span></summary>
@@ -2051,6 +2114,7 @@ function App() {
               <button disabled={busy} onClick={() => void exportBomFile("xlsx")}>BOM (XLSX)</button>
               <button disabled={busy} onClick={() => void exportBomFile("csv")}>BOM (CSV)</button>
               <button disabled={busy} onClick={() => void exportReport()}>Report (HTML)</button>
+              <button disabled={busy} onClick={() => void runDashboard()} title="Pass/fail checks from the active pack rules (load flow + short circuit)">Dashboard</button>
               <button disabled={busy} onClick={() => void exportReportPdf()}>Report (PDF)</button>
               <button disabled={busy} onClick={() => void downloadDocx()}>Report (DOCX)</button>
               <button disabled={busy} onClick={() => void exportRaw()}>PSS/E RAW</button>

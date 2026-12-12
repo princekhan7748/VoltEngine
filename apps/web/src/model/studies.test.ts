@@ -309,6 +309,16 @@ describe("summarizeAnalysis / extractTable", () => {
     });
     expect(hostLines[0]).toContain("1.545 MW additional PV");
     expect(hostLines[0]).toContain("bus-b");
+
+    const dashLines = summarizeAnalysis("dashboard", {
+      overall: "warning",
+      summary: ["Compliance dashboard (pack-bd-bnbc): WARNING — 5 pass, 0 fail, 1 warning, 4 not evaluated."],
+    });
+    expect(dashLines[0]).toContain("WARNING");
+    const dashTable = extractTable({
+      checks: [{ id: "model.topology", status: "pass", label: "Topology" }],
+    });
+    expect(dashTable?.rows[0]?.status).toBe("pass");
   });
 });
 

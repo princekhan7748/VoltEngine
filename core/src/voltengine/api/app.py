@@ -320,6 +320,66 @@ def compliance_report(payload: dict) -> Response:
     return Response(content=html, media_type="text/html")
 
 
+@app.post("/report/dashboard")
+def compliance_dashboard(payload: dict) -> dict:
+    """Compliance dashboard: pass/fail/warning checks from the active pack (E4).
+
+    Runs load flow (+ short circuit unless ``run_sc`` is false) with the
+    pack rules and aggregates model, voltage, thermal, breaker-duty and
+    conditional-trigger checks. Body: {grid, pack_id?, run_sc?}.
+    """
+    from voltengine.reporting.dashboard import build_dashboard
+
+    grid = _parse_grid(payload)
+    pack = _resolve_pack_for_bom(payload, grid)
+    try:
+        return build_dashboard(
+            grid, pack, run_sc=bool(payload.get("run_sc", True))
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/packs/catalog-search")
+def packs_catalog_search(payload: dict) -> dict:
+    """Search a standards pack's catalog records (F1 web browse/search).
+
+    Body: {pack_id?, query?, kind?, limit?}. Resolves the pack directory
+    server-side from the standards root; returns {hits, pack_id, total}.
+    """
+    from voltengine.packs.cli import search_catalog
+    from voltengine.packs.loader import _root
+
+    pack_id = str(payload.get("pack_id") or "pack-iec-global")
+    root = _root(None)
+    pack_dir = root / pack_id
+    if not (pack_dir / "pack.volt.json").is_file():
+        # Fall back to any pack dir whose manifest id matches.
+        match = None
+        for candidate in sorted(root.iterdir()) if root.is_dir() else []:
+            manifest = candidate / "pack.volt.json"
+            if manifest.is_file():
+                try:
+                    if json.loads(manifest.read_text(encoding="utf-8-sig")).get("id") == pack_id:
+                        match = candidate
+                        break
+                except Exception:
+                    continue
+        if match is None:
+            raise HTTPException(status_code=404, detail=f"pack not found: {pack_id}")
+        pack_dir = match
+    try:
+        hits = search_catalog(
+            pack_dir,
+            str(payload.get("query", "")),
+            kind=str(payload["kind"]) if payload.get("kind") else None,
+            limit=int(payload.get("limit", 50)),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"pack_id": pack_id, "total": len(hits), "hits": hits}
+
+
 @app.post("/report/compliance-pdf")
 def compliance_report_pdf(payload: dict) -> Response:
     """Generate a PDF compliance report for the given grid and pack."""

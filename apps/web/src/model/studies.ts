@@ -575,6 +575,14 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         ...notes.slice(0, 3),
       ];
     }
+    case "dashboard": {
+      const summary = Array.isArray(body.summary) ? body.summary.map(String) : [];
+      if (summary.length) return summary;
+      const counts = rec(body.counts);
+      return [
+        `Compliance dashboard: ${String(body.overall ?? "—").toUpperCase()} — ${fmt(counts.pass, 0)} pass · ${fmt(counts.fail, 0)} fail · ${fmt(counts.warning, 0)} warning · ${fmt(counts.not_evaluated, 0)} not evaluated.`,
+      ];
+    }
     default:
       return ["Completed — see table / JSON below."];
   }
@@ -598,7 +606,7 @@ function toRows(value: unknown): Record<string, unknown>[] | null {
 /** Pick the first tabular array in a study payload for display. */
 export function extractTable(payload: unknown): AnalysisTable | null {
   const body = rec(payload);
-  for (const key of ["rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu", "per_order"]) {
+  for (const key of ["checks", "rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu", "per_order"]) {
     const rows = toRows(body[key]);
     if (!rows) continue;
     const columns: string[] = [];

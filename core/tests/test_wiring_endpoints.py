@@ -112,3 +112,33 @@ def test_hosting_capacity_endpoint(client):
         json={"grid": _factory(), "bus_id": "nope", "hours": 24},
     )
     assert bad.status_code == 400
+
+
+def test_dashboard_endpoint(client):
+    response = client.post(
+        "/report/dashboard",
+        json={"grid": _factory(), "pack_id": "pack-iec-global"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pack_id"] == "pack-iec-global"
+    ids = {c["id"] for c in body["checks"]}
+    assert "model.topology" in ids
+    assert "load_flow.bus_voltage" in ids
+    assert body["counts"]["total"] == len(body["checks"])
+
+
+def test_catalog_search_endpoint(client):
+    response = client.post(
+        "/packs/catalog-search",
+        json={"pack_id": "pack-iec-global", "query": "95", "kind": "cables", "limit": 5},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] >= 1
+    assert all(h["kind"] == "cables" for h in body["hits"])
+
+    missing = client.post(
+        "/packs/catalog-search", json={"pack_id": "pack-nope", "query": "x"}
+    )
+    assert missing.status_code == 404
