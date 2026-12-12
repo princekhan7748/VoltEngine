@@ -552,6 +552,21 @@ def arc_flash(payload: dict) -> dict:
         enclosure = payload.get("enclosure_mm")
         clearing = payload.get("clearing_times") or {}
         clearing_min = payload.get("clearing_times_min") or {}
+        # Optional (A3 remainder): derive clearing times from the grid's TCC
+        # relay curves at each bus fault current (+ breaker time).
+        derived_clearing: dict[str, dict] = {}
+        if payload.get("clearing_from_tcc"):
+            from voltengine.checks.tcc import clearing_times_from_relays
+
+            derived_clearing = clearing_times_from_relays(
+                grid,
+                {
+                    bus_id: float(row.ikss_ka) * 1000.0
+                    for bus_id, row in (sc.short_circuit or {}).items()
+                    if row.ikss_ka
+                },
+                breaker_time_s=float(payload.get("tcc_breaker_time_s", 0.05)),
+            )
         buses = {bus.id: bus for bus in grid.buses}
         rows = []
         for bus_id, sc_row in sorted((sc.short_circuit or {}).items()):
@@ -561,6 +576,12 @@ def arc_flash(payload: dict) -> dict:
                 rows.append({"bus_id": bus_id, "edition": "2018", "error": "no bus voltage or fault current"})
                 continue
             typical = typical_geometry(voc_kv)
+            derived = derived_clearing.get(bus_id)
+            clearing_s = (
+                float(derived["time_s"])
+                if derived
+                else float(clearing.get(bus_id, payload.get("default_time_s", 0.2)))
+            )
             try:
                 result = arc_flash_2018(
                     voc_kv=voc_kv,
@@ -569,12 +590,17 @@ def arc_flash(payload: dict) -> dict:
                     working_distance_mm=float(payload.get("working_distance_mm") or typical["working_distance_mm"]),
                     electrode_configuration=config,
                     enclosure_mm=tuple(float(v) for v in enclosure) if enclosure else typical["enclosure_mm"],
-                    clearing_time_s=float(clearing.get(bus_id, payload.get("default_time_s", 0.2))),
+                    clearing_time_s=clearing_s,
                     clearing_time_min_s=float(clearing_min[bus_id]) if bus_id in clearing_min else None,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-            rows.append({"bus_id": bus_id, **result})
+            row_out = {"bus_id": bus_id, **result}
+            if derived:
+                row_out["clearing_source"] = "tcc"
+                row_out["protecting_relay"] = derived["relay_id"]
+                row_out["relay_operating_time_s"] = derived["relay_time_s"]
+            rows.append(row_out)
         return {"rows": rows, "edition": "2018", "solver": sc.solver}
     rows = arc_flash_at_buses(
         grid, sc,
@@ -631,6 +657,18 @@ def tcc_coordination(payload: dict) -> dict:
         }
     fault_currents_a = {str(k): float(v) for k, v in dict(fault_currents_a).items()}
     return coordination_report(grid, fault_currents_a)
+
+
+@app.post("/checks/earthing")
+def earthing_check(payload: dict) -> dict:
+    """Earthing/ground-grid screening estimate (resistance vs target, A7)."""
+    from voltengine.checks.earthing import EarthingRequest, earthing_screening
+
+    try:
+        request = EarthingRequest.model_validate(payload)
+        return earthing_screening(request)
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/checks/cable-sizing")

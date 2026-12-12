@@ -66,6 +66,40 @@ def relay_operating_time(relay: Relay, fault_current_a: float) -> float | None:
     return curve_time(relay.curve, fault_current_a / relay.pickup_a, relay.tms)
 
 
+def clearing_times_from_relays(
+    grid: VoltGrid,
+    fault_currents_a: dict[str, float],
+    breaker_time_s: float = 0.05,
+) -> dict[str, dict]:
+    """Per-bus clearing times derived from TCC curves (A3 remainder).
+
+    For each bus with a fault current, the protecting relay is the fastest
+    in-service relay assigned to that bus whose curve trips at the fault
+    current. Clearing time = relay operating time + breaker time.
+    Buses without a tripping relay are omitted (caller falls back to a
+    default clearing time).
+    """
+    by_bus: dict[str, list[Relay]] = {}
+    for relay in grid.relays:
+        by_bus.setdefault(relay.bus, []).append(relay)
+    out: dict[str, dict] = {}
+    for bus_id, fault_a in fault_currents_a.items():
+        best: tuple[float, Relay] | None = None
+        for relay in by_bus.get(bus_id, []):
+            t = relay_operating_time(relay, float(fault_a))
+            if t is not None and (best is None or t < best[0]):
+                best = (t, relay)
+        if best is not None:
+            relay_time, relay = best
+            out[bus_id] = {
+                "time_s": relay_time + breaker_time_s,
+                "relay_time_s": relay_time,
+                "breaker_time_s": breaker_time_s,
+                "relay_id": relay.id,
+            }
+    return out
+
+
 def _curve_points(relay: Relay, fault_current_a: float | None) -> list[dict]:
     """Log-spaced (current, time) points for plotting one relay curve."""
     hi_multiple = 20.0
