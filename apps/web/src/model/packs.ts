@@ -32,16 +32,22 @@ type ApiPack = {
 /** Merge the API pack list with the offline fallback. */
 export function mergePackInfos(fetched: ApiPack[] | null | undefined): PackInfo[] {
   if (!fetched?.length) return FALLBACK_PACKS;
-  return fetched.map((pack) => ({
-    id: pack.id,
-    title: pack.name
-      ? `${pack.name}${pack.frequency_hz ? ` (${pack.frequency_hz} Hz)` : ""}`
-      : pack.id,
-    version: pack.version,
-    frequency_hz: pack.frequency_hz,
-    sha256: pack.sha256,
-    currencies: pack.currencies,
-  }));
+  return fetched.map((pack) => {
+    // Several manifest names already carry their frequency, e.g.
+    // "IEC Global Baseline (50 Hz)" — only append it when missing, otherwise
+    // the UI ends up showing "(50 Hz) (50 Hz)".
+    const nameHasFrequency = pack.name ? /\(\d+\s*Hz\)\s*$/.test(pack.name) : false;
+    return {
+      id: pack.id,
+      title: pack.name
+        ? `${pack.name}${pack.frequency_hz && !nameHasFrequency ? ` (${pack.frequency_hz} Hz)` : ""}`
+        : pack.id,
+      version: pack.version,
+      frequency_hz: pack.frequency_hz,
+      sha256: pack.sha256,
+      currencies: pack.currencies,
+    };
+  });
 }
 
 /** Folder containing a project file path, or null when unknown (browser mode). */

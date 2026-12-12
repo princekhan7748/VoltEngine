@@ -327,6 +327,7 @@ function App() {
   const selectedAnnotation = selectedId
     ? (grid.annotations ?? []).find((item) => item.id === selectedId) ?? null
     : null;
+  const elapsedLabel = results?.elapsed_ms != null ? `${Math.round(results.elapsed_ms)} ms` : "—";
   const annotationsMode = modeTab === "annotations";
 
   useEffect(() => {
@@ -1226,7 +1227,7 @@ function App() {
                   {results ? <>
                     <div className="home-status-line"><span className={`pill ${results.converged ? "good" : "bad"}`}>{resultKind === "load_flow" ? "Load flow" : "Short circuit"} {results.converged ? "converged" : "not converged"}</span></div>
                     <div className="home-row"><span>Violations</span><span className="mono">{violations.length}</span></div>
-                    <div className="home-row"><span>Solver time</span><span className="mono">{results.elapsed_ms ?? "—"} ms</span></div>
+                    <div className="home-row"><span>Solver time</span><span className="mono">{elapsedLabel}</span></div>
                     <div className="home-row"><span>Pack</span><span className="mono">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ") || "—"}</span></div>
                   </> : <>
                     <div className="home-status-line"><span className="pill neutral">No study results yet</span></div>
@@ -1312,7 +1313,7 @@ function App() {
       </div>
       <section className="bottom-drawer">
         <div className="drawer-tabs">{(["Results", "Problems", "Console", "Studies", "Data"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}{tab === "Studies" && analysis && <span className="tab-count study-dot">●</span>}</button>)}
-          <span className={`study-status ${results?.converged ? "good" : results ? "bad" : ""}`}>{results ? `${resultKind === "load_flow" ? "Load flow" : "Short circuit"} ${results.converged ? "converged" : "not converged"} · ${results.elapsed_ms ?? "—"} ms` : "No study results"}</span>
+          <span className={`study-status ${results?.converged ? "good" : results ? "bad" : ""}`}>{results ? `${resultKind === "load_flow" ? "Load flow" : "Short circuit"} ${results.converged ? "converged" : "not converged"} · ${elapsedLabel}` : "No study results"}</span>
           {results && (results.pack_id || results.pack_version) && <span className="study-pack">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ")}</span>}
         </div>
         <div className="drawer-content">
@@ -1349,7 +1350,7 @@ function App() {
           <span className={`status-dot ${solverStatus === "ready" ? "online" : solverStatus === "starting" ? "starting" : ""}`} />
           <span>{solverStatus === "starting" ? "Solver starting…" : solverStatus === "ready" ? "Solver ready" : "Solver offline"}</span>
           <span className="status-sep">|</span>
-          <span>{activePack?.title ?? packId} ({grid.frequency_hz ?? 50} Hz)</span>
+          <span>{activePack?.title ?? packId}{activePack && !/\(\d+\s*Hz\)\s*$/.test(activePack.title) ? ` (${activePack.frequency_hz ?? grid.frequency_hz ?? 50} Hz)` : ""}</span>
         </div>
         <div className="status-right">
           <span>{grid.annotations?.length ?? 0} note{(grid.annotations?.length ?? 0) === 1 ? "" : "s"}</span>

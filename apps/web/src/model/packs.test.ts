@@ -30,6 +30,18 @@ describe("pack list merging", () => {
     });
     expect(merged[1].title).toBe("pack-custom");
   });
+
+  it("does not duplicate the frequency when the manifest name already carries it", () => {
+    const merged = mergePackInfos([
+      {
+        id: "pack-iec-global",
+        name: "IEC Global Baseline (50 Hz)",
+        version: "1.1.0",
+        frequency_hz: 50,
+      },
+    ]);
+    expect(merged[0].title).toBe("IEC Global Baseline (50 Hz)");
+  });
 });
 
 describe("projectFolderOf", () => {

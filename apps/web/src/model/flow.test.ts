@@ -12,6 +12,9 @@ describe("flow model conversion", () => {
     const flow = gridToFlow(sample);
     expect(flow.nodes).toHaveLength(8);
     expect(flow.edges).toHaveLength(7);
+    // Top-level dimensions feed the MiniMap, which ignores style-only sizing.
+    expect(flow.nodes.find((item) => item.id === "bus-11kv")).toMatchObject({ width: 360, height: 64 });
+    expect(flow.nodes.find((item) => item.id === "tr-1")).toMatchObject({ width: 116, height: 86 });
     expect(flow.nodes.find((item) => item.id === "bus-11kv")?.position).toEqual({ x: 400, y: 160 });
     expect(flow.edges.find((item) => item.id === "cbl-mcc")).toMatchObject({
       source: "bus-04kv",
@@ -51,6 +54,8 @@ describe("flow model conversion", () => {
     const flow = gridToFlow(withNote);
     expect(flow.nodes.find((item) => item.id === noteId)).toMatchObject({
       type: "annotation",
+      width: 190,
+      height: 64,
       position: { x: 130, y: 260 },
       data: { elementKind: "annotation", text: "Check cooler duty" },
     });

@@ -63,14 +63,17 @@ function node(
   position: { x: number; y: number },
   extra: Partial<FlowNodeData> = {},
 ): FlowNode {
+  const width = elementKind === "bus" ? extra.width ?? 180 : 116;
+  const height = elementKind === "bus" ? 64 : 86;
   return {
     id,
     type: "sld",
     position,
-    style: {
-      width: elementKind === "bus" ? extra.width ?? 180 : 116,
-      height: elementKind === "bus" ? 64 : 86,
-    },
+    // Top-level dimensions in addition to style: MiniMap reads node.width/height
+    // (falling back to measured), so style-only sizing left the mini-map empty.
+    width,
+    height,
+    style: { width, height },
     data: { elementId: id, elementKind, label, ...extra },
   };
 }
@@ -207,6 +210,8 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       id: item.id,
       type: "annotation",
       position: { x: item.x ?? 0, y: item.y ?? 0 },
+      width: 190,
+      height: 64,
       data: { elementId: item.id, elementKind: "annotation", label: item.text ?? "", text: item.text ?? "" },
     });
   });

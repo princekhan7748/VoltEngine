@@ -66,6 +66,15 @@ describe("editor store study results", () => {
     expect(useEditor.getState().past).toHaveLength(1);
   });
 
+  it("marks the document dirty when a study result is stored", () => {
+    useEditor.getState().markSaved({ filePath: null, fileName: "x.volt.json" });
+    expect(useEditor.getState().dirty).toBe(false);
+    useEditor.getState().setResult(loadFlowResult);
+    expect(useEditor.getState().dirty).toBe(true);
+    useEditor.getState().markSaved({ filePath: null, fileName: "x.volt.json" });
+    expect(useEditor.getState().dirty).toBe(false);
+  });
+
   it("defaults to the light theme and toggles to dark", () => {
     expect(useEditor.getState().theme).toBe("light");
     useEditor.getState().setTheme("dark");

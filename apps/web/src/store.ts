@@ -111,6 +111,9 @@ export const useEditor = create<EditorState>((set) => ({
       results: result,
       resultKind: result.study,
       grid: { ...state.grid, results: { ...state.grid.results, [result.study]: result } },
+      // Results are embedded into the in-memory grid, so the on-disk file no
+      // longer matches — the document must read as unsaved until the next save.
+      dirty: true,
     })),
   select: (selectedId) => set({ selectedId }),
   log: (level, text) =>
