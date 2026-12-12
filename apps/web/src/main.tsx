@@ -33,6 +33,19 @@ import {
   projectFolderOf,
   type PackInfo,
 } from "./model/packs";
+import {
+  deleteProjectScenario,
+  fetchProjectSummary,
+  initProject,
+  installPack,
+  loadProjectScenario,
+  projectDirOf,
+  rollbackPack,
+  saveProjectScenario,
+  scenarioSlug,
+  setActiveScenario,
+  type ProjectSummary,
+} from "./model/project";
 import { MCP_TOOLS, type McpToolAction } from "./model/tools";
 import {
   curveDomains,
@@ -313,6 +326,11 @@ function App() {
   const [packsFromSolver, setPacksFromSolver] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
+  const [projectSummary, setProjectSummary] = useState<ProjectSummary | null>(null);
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [newScenarioName, setNewScenarioName] = useState("");
+  const [packSource, setPackSource] = useState("");
+  const [packForce, setPackForce] = useState(false);
   const [faultType, setFaultType] = useState<FaultType>("3ph");
   const [faultCase, setFaultCase] = useState<FaultCase>("max");
   const [targetBusId, setTargetBusId] = useState("");
@@ -544,6 +562,165 @@ function App() {
       setGitBusy(false);
     }
   }, [dirty, grid.id, grid.name, log, projectFolder, resolveApiBase, save]);
+
+  const voltProjectDir = useMemo(() => projectDirOf(currentFilePath), [currentFilePath]);
+
+  const refreshProjectSummary = useCallback(async () => {
+    if (!voltProjectDir) {
+      setProjectSummary(null);
+      return;
+    }
+    try {
+      const base = await resolveApiBase();
+      setProjectSummary(await fetchProjectSummary(base, voltProjectDir));
+    } catch {
+      setProjectSummary(null);
+    }
+  }, [resolveApiBase, voltProjectDir]);
+
+  useEffect(() => {
+    void refreshProjectSummary();
+  }, [refreshProjectSummary]);
+
+  const createProject = useCallback(async () => {
+    if (!voltProjectDir) return;
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      setProjectSummary(await initProject(base, voltProjectDir, undefined, grid.standards_pack?.id));
+      log("success", `VoltEngine project initialised in ${voltProjectDir}.`);
+    } catch (error) {
+      log("error", `Project create failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [grid.standards_pack?.id, log, resolveApiBase, voltProjectDir]);
+
+  const openProjectScenario = useCallback(async (scenarioId: string) => {
+    if (!voltProjectDir) return;
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const loaded = await loadProjectScenario(base, voltProjectDir, scenarioId);
+      replaceGrid(loaded, {
+        filePath: `${voltProjectDir}/scenarios/${scenarioId}.volt.json`,
+        fileName: `${scenarioId}.volt.json`,
+      });
+      select(null);
+      log("success", `Scenario ${scenarioId} opened.`);
+    } catch (error) {
+      log("error", `Could not open scenario ${scenarioId}: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [log, replaceGrid, resolveApiBase, select, voltProjectDir]);
+
+  const saveToActiveScenario = useCallback(async () => {
+    const activeId = projectSummary?.active_scenario;
+    if (!voltProjectDir || !activeId) return;
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const entry = await saveProjectScenario(base, voltProjectDir, activeId, grid);
+      await refreshProjectSummary();
+      log("success", `Saved grid to scenario ${entry.id}.`);
+    } catch (error) {
+      log("error", `Saving to active scenario failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [grid, log, projectSummary?.active_scenario, refreshProjectSummary, resolveApiBase, voltProjectDir]);
+
+  const createScenarioFromGrid = useCallback(async () => {
+    if (!voltProjectDir) return;
+    const name = newScenarioName.trim();
+    const scenarioId = scenarioSlug(name);
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const entry = await saveProjectScenario(base, voltProjectDir, scenarioId, grid, name || undefined);
+      setNewScenarioName("");
+      await refreshProjectSummary();
+      log("success", `Scenario ${entry.id} saved.`);
+    } catch (error) {
+      log("error", `Creating scenario failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [grid, log, newScenarioName, refreshProjectSummary, resolveApiBase, voltProjectDir]);
+
+  const activateScenario = useCallback(async (scenarioId: string) => {
+    if (!voltProjectDir) return;
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      setProjectSummary(await setActiveScenario(base, voltProjectDir, scenarioId));
+      log("success", `Active scenario: ${scenarioId}.`);
+    } catch (error) {
+      log("error", `Could not set active scenario: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [log, resolveApiBase, voltProjectDir]);
+
+  const removeScenario = useCallback(async (scenarioId: string) => {
+    if (!voltProjectDir) return;
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      setProjectSummary(await deleteProjectScenario(base, voltProjectDir, scenarioId));
+      log("success", `Scenario ${scenarioId} deleted.`);
+    } catch (error) {
+      log("error", `Could not delete scenario ${scenarioId}: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [log, resolveApiBase, voltProjectDir]);
+
+  const installPackFromSource = useCallback(async () => {
+    const source = packSource.trim();
+    if (!source) {
+      log("error", "Enter a pack source folder or .zip path first.");
+      return;
+    }
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const results = await installPack(base, source, { root: voltProjectDir ?? undefined, force: packForce });
+      for (const result of results) {
+        log(
+          "success",
+          `Pack ${result.id}${result.version ? ` v${result.version}` : ""} ${result.status ?? "installed"}${result.backup ? " (previous version kept for rollback)" : ""}.`,
+        );
+      }
+      await refreshProjectSummary();
+      void refreshPacks();
+    } catch (error) {
+      log("error", `Pack install failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [log, packForce, packSource, refreshPacks, refreshProjectSummary, resolveApiBase, voltProjectDir]);
+
+  const rollbackInstalledPack = useCallback(async () => {
+    const rollbackId = projectSummary?.pack?.id || projectSummary?.installed_packs?.[0]?.id;
+    if (!rollbackId) {
+      log("error", "No installed pack to roll back.");
+      return;
+    }
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const result = await rollbackPack(base, rollbackId, voltProjectDir ?? undefined);
+      log("success", `Pack ${result.id} rolled back${result.version ? ` to v${result.version}` : ""}.`);
+      await refreshProjectSummary();
+      void refreshPacks();
+    } catch (error) {
+      log("error", `Pack rollback failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [log, projectSummary, refreshPacks, refreshProjectSummary, resolveApiBase, voltProjectDir]);
 
   const generateBom = useCallback(async () => {
     setBusy(true);
@@ -1313,6 +1490,61 @@ function App() {
             ))}</div>
             <div className="pack-manager-note">{packsFromSolver ? "Loaded from solver · click to activate" : "Solver offline — built-in list"}{activePack?.sha256 ? ` · active #${activePack.sha256.slice(0, 8)}` : ""}</div>
           </section>
+          <details className="project-section side-details" id="sec-project" open>
+            <summary className="section-heading"><span>Project</span><span className="eyebrow">{voltProjectDir ? "Folder" : "No folder"}</span></summary>
+            {!voltProjectDir && <div className="pack-manager-note">Open a file inside a .volt project folder to browse scenarios.</div>}
+            {voltProjectDir && !projectSummary && <>
+              <div className="pack-manager-note">Not a VoltEngine project yet.</div>
+              <div className="project-actions">
+                <button disabled={projectBusy} onClick={() => void createProject()}>Create project</button>
+              </div>
+            </>}
+            {voltProjectDir && projectSummary && <div className="project-explorer">
+              <div className="project-name-small">{projectSummary.name}</div>
+              <div className="project-pack-line">{projectSummary.pack.id
+                ? <>Pack pin: <span className="mono">{projectSummary.pack.id}</span>{projectSummary.pack.version ? ` · v${projectSummary.pack.version}` : ""}{projectSummary.pack.sha256 ? ` · #${projectSummary.pack.sha256.slice(0, 8)}` : ""}</>
+                : "No pack pinned"}</div>
+              <div className="project-scenarios">
+                {projectSummary.scenarios.map((scenario) => {
+                  const isActive = scenario.id === projectSummary.active_scenario;
+                  return <div className="project-scenario-row" key={scenario.id}>
+                    <div className="project-scenario-main">
+                      <span className="project-scenario-name">{scenario.name || scenario.id}{isActive && <span className="project-active-marker">active</span>}</span>
+                      <span className="project-scenario-meta">{scenario.error
+                        ? <span className="project-scenario-error">{scenario.error}</span>
+                        : `${scenario.buses ?? 0} buses · ${scenario.loads ?? 0} loads · ${scenario.lines ?? 0} lines · ${scenario.transformers ?? 0} transformers`}</span>
+                    </div>
+                    <div className="project-scenario-buttons">
+                      <button disabled={projectBusy} onClick={() => void openProjectScenario(scenario.id)}>Open</button>
+                      {!isActive && <button disabled={projectBusy} onClick={() => void activateScenario(scenario.id)}>Set active</button>}
+                      <button disabled={projectBusy || projectSummary.scenarios.length <= 1} onClick={() => void removeScenario(scenario.id)}>Delete</button>
+                    </div>
+                  </div>;
+                })}
+                {projectSummary.scenarios.length === 0 && <div className="pack-manager-note">No scenarios yet — save the current grid as the first one below.</div>}
+              </div>
+              <div className="project-actions">
+                <button disabled={projectBusy || !projectSummary.active_scenario} onClick={() => void saveToActiveScenario()}>Save grid to active scenario</button>
+                <button disabled={projectBusy} onClick={() => void refreshProjectSummary()}>Refresh</button>
+              </div>
+              <div className="project-new-scenario">
+                <input type="text" placeholder="New scenario name" value={newScenarioName} onChange={(event) => setNewScenarioName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void createScenarioFromGrid(); }} aria-label="New scenario name" />
+                <button disabled={projectBusy} onClick={() => void createScenarioFromGrid()}>New scenario</button>
+              </div>
+            </div>}
+            <div className="pack-install-block">
+              <div className="pack-install-title">Standards pack</div>
+              <div className="pack-install-row">
+                <input type="text" placeholder="Pack folder or .zip path" value={packSource} onChange={(event) => setPackSource(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void installPackFromSource(); }} aria-label="Pack source path" />
+              </div>
+              <label className="pack-force-label"><input type="checkbox" checked={packForce} onChange={(event) => setPackForce(event.target.checked)} /> Replace existing (force)</label>
+              <div className="project-actions">
+                <button disabled={projectBusy || !packSource.trim()} onClick={() => void installPackFromSource()}>Install pack</button>
+                <button disabled={projectBusy || !(projectSummary?.pack.id || projectSummary?.installed_packs?.[0]?.id)} onClick={() => void rollbackInstalledPack()}>Roll back</button>
+              </div>
+              {projectSummary?.installed_packs?.length ? <div className="pack-manager-note">Installed: {projectSummary.installed_packs.map((pack) => pack.id).join(", ")}</div> : null}
+            </div>
+          </details>
           <details className="git-section side-details" id="sec-git">
             <summary className="section-heading"><span>Project Git</span><span className="eyebrow">{projectFolder ? "Folder" : "No file path"}</span></summary>
             <div className="git-status-line">{gitStatusLine(gitStatus)}</div>
@@ -1658,6 +1890,8 @@ function App() {
         <button onClick={() => { setCommandOpen(false); setActiveTab("Data"); }}>Open spreadsheet (Data tab)</button>
         <button onClick={() => { setCommandOpen(false); rawInput.current?.click(); }}>Import PSS/E RAW…</button>
         <button disabled={!projectFolder} onClick={() => { setCommandOpen(false); void gitCommit(); }}>Commit Git snapshot</button>
+        <button disabled={!voltProjectDir || !projectSummary?.active_scenario || projectBusy} onClick={() => { setCommandOpen(false); void saveToActiveScenario(); }}>Save grid to active project scenario</button>
+        <button disabled={!voltProjectDir || projectBusy} onClick={() => { setCommandOpen(false); void createProject(); }}>Create project from current folder</button>
         <button onClick={() => { setCommandOpen(false); setModeTab("home"); }}>Go to Home overview</button>
         <button onClick={() => { setCommandOpen(false); addNote(); }}>Add annotation note</button>
         <button onClick={() => { setCommandOpen(false); setTheme(theme === "light" ? "dark" : "light"); }}>Toggle light/dark theme</button>

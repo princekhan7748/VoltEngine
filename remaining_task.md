@@ -29,10 +29,10 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 
 | # | Layer / MVP requirement | Status | Evidence / remaining gap |
 |---|---|---|---|
-| 1 | `.volt` project directory format (scenarios, packs) | [ ] | Single `.volt.json` file only. |
+| 1 | `.volt` project directory format (scenarios, packs) | [x] | `project/project.py`: `<name>.volt/` (project.json, scenarios/, reports/, packs/), atomic writes, single-file compat via `load_grid_any`. |
 | 2 | Multi-tab workspace: SLD, Data Grid, TCC, Terminal | [~] | SLD + Data + Results/Problems/Console/Studies exist; no TCC view, Console is an app log not a Python terminal. |
-| 3 | Git branch, commit, visual JSON parameter diff | [~] | init/commit/status/log only; no branches, no diff viewer. |
-| 4 | Standards Pack Manager install/switch from repo | [~] | Local 3-pack switch works; no install/update/validate-from-repo flow. |
+| 3 | Git branch, commit, visual JSON parameter diff | [~] | Branches + parameter diff core done (session 7): `project/diff.py`, branch ops in `gitversion.py`, `/project/git-branch*|grid-diff|git-diff`; web branch/diff viewer still missing. |
+| 4 | Standards Pack Manager install/switch from repo | [x] | Install/update/validate/rollback from a local repo-checkout folder or .zip (`packs/installer.py`, `/packs/install|rollback|backups`), version/hash aware, backups kept; switch via existing pack dropdown. No network fetch — source is a local clone/folder. |
 | 5 | Global `Ctrl+K` command palette | [x] | Implemented. |
 | 6 | 100% offline desktop runtime | [x] | Tauri + local sidecar; no network dependency. |
 | 7 | Switchable IEC 60617 / IEEE 315 symbol libraries (2W/3W, motors, breakers, BESS…) | [~] | One custom IEC-style set; no standard switcher, no 3W transformer, no motor/CT/PT/fuse elements. |
@@ -48,7 +48,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | 17 | Multi-language fault/overload/non-convergence explainer | [ ] | No LLM backend or chat panel. |
 | 18 | Prompt-to-substation SLD generation with verification loop | [ ] | MCP tools only; no LangGraph/agent. |
 
-**Score:** 4 done · 10 partial · 4 missing. The MVP is roughly half-built.
+**Score:** 6 done · 9 partial · 3 missing. The MVP is roughly half-built.
 
 ---
 
@@ -66,10 +66,10 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 
 ### B. IDE / project workflow
 
-- [ ] **B1. `.volt` project directory format** (`project.json`, scenarios, pack pin, reports) with single-file compatibility.
-- [ ] **B2. Project explorer** in the left sidebar (files/scenarios/packs), not just one implicit file.
-- [ ] **B3. Git branch + visual diff viewer** (parameter-level diff, canvas highlight of changed elements, commit from UI).
-- [ ] **B4. Pack manager install/update** from `voltengine-standards` repo with validation, version pinning and rollback.
+- [x] **B1. `.volt` project directory format** (`project.json`, scenarios, pack pin, reports) with single-file compatibility. — Done (session 7): `project/project.py` + `/project/init|summary|scenario/*|pack/pin`; `core/tests/test_project_format.py`.
+- [x] **B2. Project explorer** in the left sidebar (files/scenarios/packs), not just one implicit file. — Done (session 7): Project section in sidebar (scenarios open/set-active/delete/save/new, reports+packs in summary, create-project state), `model/project.ts` + 21 web tests.
+- [~] **B3. Git branch + visual diff viewer** (parameter-level diff, canvas highlight of changed elements, commit from UI). — Core done (session 7): branch list/create/checkout (dirty-tree guard), `diff_grids` parameter diff + `diff_against_ref`, API endpoints, `core/tests/test_git_diff.py` 8 passed. Web viewer (branch switcher + diff panel + canvas highlight) still missing; commit-from-UI exists.
+- [x] **B4. Pack manager install/update** from `voltengine-standards` repo with validation, version pinning and rollback. — Done (session 7): `packs/installer.py` (`install_pack` folder/zip/folder-of-packs, manifest + entry-point validation, trial load, force-gated replace, `.backups/` rollback), project pack pin in `project.json`, web install/rollback controls. Source is a local checkout folder/zip (no network). Tests in `test_project_format.py`.
 - [~] **B5. TCC tab + Python/script terminal** in the workspace drawer. — TCC tab done (session 7); Python/script terminal still missing.
 - [ ] **B6. Multi-tab workspace** — open multiple grids/scenarios side by side.
 - [ ] **B7. Project-level search** and command-palette actions for the new workflow.

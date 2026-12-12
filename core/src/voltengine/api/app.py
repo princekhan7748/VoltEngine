@@ -38,14 +38,29 @@ from voltengine.solvers.curves import pv_curve, qv_curve
 from voltengine.solvers.dynamics import simulate_transient_stability
 from voltengine.solvers.raw_import import parse_raw_text
 from voltengine.solvers.layout import apply_layout, auto_layout
+from voltengine.project.diff import diff_against_ref, diff_grids
 from voltengine.project.gitversion import (
     GitUnavailableError,
     NotARepoError,
+    checkout_branch,
     commit_snapshot,
+    create_branch,
     init_repo,
+    list_branches,
     log_entries,
     repo_status,
 )
+from voltengine.project.project import (
+    ProjectError,
+    delete_scenario,
+    init_project,
+    load_scenario,
+    pin_pack,
+    project_summary,
+    save_scenario,
+    set_active_scenario,
+)
+from voltengine.packs.installer import PackInstallError, install_pack, list_backups, rollback_pack
 
 app = FastAPI(title="VoltEngine Solver API")
 app.add_middleware(
@@ -784,6 +799,174 @@ def git_log(folder: str, limit: int = 20) -> list[dict]:
         return log_entries(folder, limit)
     except (RuntimeError, NotADirectoryError) as exc:
         raise _git_error(exc) from exc
+
+
+@app.get("/project/git-branches")
+def git_branches(folder: str) -> dict:
+    try:
+        return list_branches(folder)
+    except (RuntimeError, NotADirectoryError) as exc:
+        raise _git_error(exc) from exc
+
+
+@app.post("/project/git-branch/create")
+def git_branch_create(payload: dict) -> dict:
+    folder = payload.get("folder")
+    if not folder or not payload.get("name"):
+        raise HTTPException(status_code=400, detail="folder and name are required")
+    try:
+        return create_branch(folder, payload["name"])
+    except (RuntimeError, NotADirectoryError) as exc:
+        raise _git_error(exc) from exc
+
+
+@app.post("/project/git-branch/checkout")
+def git_branch_checkout(payload: dict) -> dict:
+    folder = payload.get("folder")
+    if not folder or not payload.get("branch"):
+        raise HTTPException(status_code=400, detail="folder and branch are required")
+    try:
+        return checkout_branch(folder, payload["branch"], force=bool(payload.get("force")))
+    except (RuntimeError, NotADirectoryError) as exc:
+        raise _git_error(exc) from exc
+
+
+@app.post("/project/grid-diff")
+def grid_diff(payload: dict) -> dict:
+    old = payload.get("old")
+    new = payload.get("new")
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        raise HTTPException(status_code=400, detail="old and new grid objects are required")
+    return diff_grids(old, new)
+
+
+@app.get("/project/git-diff")
+def project_git_diff(folder: str, ref: str = "HEAD") -> dict:
+    try:
+        return diff_against_ref(folder, ref)
+    except (RuntimeError, NotADirectoryError, ValueError) as exc:
+        raise _git_error(exc) from exc
+
+
+# --- .volt project directory + pack lifecycle (B1/B2/B4) -------------------
+
+
+def _project_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, ProjectError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, PackInstallError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, ValidationError):
+        return HTTPException(status_code=422, detail=str(exc))
+    if isinstance(exc, FileNotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/project/init")
+def project_init(payload: dict) -> dict:
+    folder = payload.get("folder")
+    if not folder:
+        raise HTTPException(status_code=400, detail="folder is required")
+    try:
+        return init_project(folder, name=payload.get("name"), pack_id=payload.get("pack_id"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/summary")
+def project_summary_endpoint(folder: str) -> dict:
+    try:
+        return project_summary(folder)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/scenario/save")
+def project_scenario_save(payload: dict) -> dict:
+    folder = payload.get("folder")
+    scenario_id = payload.get("scenario_id")
+    grid = payload.get("grid")
+    if not folder or not scenario_id or grid is None:
+        raise HTTPException(status_code=400, detail="folder, scenario_id and grid are required")
+    try:
+        return save_scenario(folder, scenario_id, grid, name=payload.get("name"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/scenario")
+def project_scenario_get(folder: str, scenario_id: str) -> dict:
+    try:
+        return load_scenario(folder, scenario_id)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/scenario/active")
+def project_scenario_active(payload: dict) -> dict:
+    folder = payload.get("folder")
+    scenario_id = payload.get("scenario_id")
+    if not folder or not scenario_id:
+        raise HTTPException(status_code=400, detail="folder and scenario_id are required")
+    try:
+        return set_active_scenario(folder, scenario_id)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/scenario/delete")
+def project_scenario_delete(payload: dict) -> dict:
+    folder = payload.get("folder")
+    scenario_id = payload.get("scenario_id")
+    if not folder or not scenario_id:
+        raise HTTPException(status_code=400, detail="folder and scenario_id are required")
+    try:
+        return delete_scenario(folder, scenario_id)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/project/pack/pin")
+def project_pack_pin(payload: dict) -> dict:
+    folder = payload.get("folder")
+    pack_id = payload.get("pack_id")
+    if not folder or not pack_id:
+        raise HTTPException(status_code=400, detail="folder and pack_id are required")
+    try:
+        return pin_pack(folder, pack_id, version=payload.get("version"), sha256=payload.get("sha256"))
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/packs/install")
+def packs_install(payload: dict) -> list[dict]:
+    source = payload.get("source")
+    if not source:
+        raise HTTPException(status_code=400, detail="source is required")
+    try:
+        return install_pack(source, root=payload.get("root"), force=bool(payload.get("force")))
+    except (PackInstallError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.post("/packs/rollback")
+def packs_rollback(payload: dict) -> dict:
+    pack_id = payload.get("pack_id")
+    if not pack_id:
+        raise HTTPException(status_code=400, detail="pack_id is required")
+    try:
+        return rollback_pack(pack_id, root=payload.get("root"))
+    except (PackInstallError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/packs/backups")
+def packs_backups(pack_id: str, root: str | None = None) -> list[dict]:
+    try:
+        return list_backups(pack_id, root=root)
+    except (PackInstallError, OSError) as exc:
+        raise _project_error(exc) from exc
 
 
 def main() -> None:

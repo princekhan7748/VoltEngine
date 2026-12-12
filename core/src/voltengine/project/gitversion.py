@@ -17,9 +17,12 @@ Safety rules enforced here:
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
+
+_BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 _FALLBACK_IDENTITY = (
     "-c", "user.name=VoltEngine",
@@ -156,3 +159,67 @@ def log_entries(folder: str | Path, limit: int = 20) -> list[dict]:
                 "date": parts[3],
             })
     return entries
+
+
+def check_branch_name(name: str) -> str:
+    branch = (name or "").strip()
+    if (
+        not branch
+        or len(branch) > 100
+        or not _BRANCH_RE.match(branch)
+        or ".." in branch
+        or branch.endswith("/")
+        or branch.endswith(".lock")
+    ):
+        raise RuntimeError(f"Invalid branch name: {name!r}")
+    return branch
+
+
+def list_branches(folder: str | Path) -> dict:
+    """All local branches with the current one flagged."""
+    path = _check_folder(folder)
+    if not is_repo(path):
+        raise NotARepoError("Project folder is not a Git repository yet.")
+    current = _run(path, "branch", "--show-current").stdout.strip()
+    result = _run(path, "branch", "--format=%(refname:short)%09%(objectname:short)")
+    branches = []
+    for line in result.stdout.splitlines():
+        parts = line.split("\t")
+        if parts and parts[0]:
+            branches.append(
+                {
+                    "name": parts[0].strip(),
+                    "current": parts[0].strip() == current,
+                    "commit": parts[1].strip() if len(parts) > 1 else "",
+                }
+            )
+    return {"current": current, "branches": branches}
+
+
+def create_branch(folder: str | Path, name: str) -> dict:
+    """Create a branch at HEAD (does not switch to it)."""
+    path = _check_folder(folder)
+    if not is_repo(path):
+        raise NotARepoError("Project folder is not a Git repository yet.")
+    branch = check_branch_name(name)
+    result = _run(path, "branch", branch)
+    if result.returncode != 0:
+        raise RuntimeError(f"git branch failed: {result.stderr.strip()}")
+    return list_branches(path)
+
+
+def checkout_branch(folder: str | Path, name: str, force: bool = False) -> dict:
+    """Switch branches. Refuses on a dirty tree unless *force* is set."""
+    path = _check_folder(folder)
+    if not is_repo(path):
+        raise NotARepoError("Project folder is not a Git repository yet.")
+    branch = check_branch_name(name)
+    if not force and repo_status(path).get("dirty_files"):
+        raise RuntimeError(
+            "Working tree has uncommitted changes. Commit or discard them before switching branches."
+        )
+    args = ["checkout"] + (["-f"] if force else []) + [branch]
+    result = _run(path, *args)
+    if result.returncode != 0:
+        raise RuntimeError(f"git checkout failed: {result.stderr.strip()}")
+    return list_branches(path)
