@@ -254,3 +254,304 @@ test("new studies are listed and IEEE 519 / OpenDSS / ANDES run", async ({ page 
   await expect(page.locator(".analysis-wrap")).toContainText("ANDES stability:", { timeout: 60_000 });
   await expect(page.locator(".titlebar")).toBeVisible();
 });
+
+// ============================================================================
+// Task 1 — per-study E2E sweep (H4 remainder)
+// ============================================================================
+
+test("advanced studies sweep", async ({ page }) => {
+  await gotoApp(page);
+
+  // Studies already covered in other tests (do not duplicate):
+  // - "IEEE 519 check" (ieee519)
+  // - "OpenDSS unbalanced LF" (opendss_lf)
+  // - "ANDES stability" (dynamics_andes)
+  // - "Auto-size cables" (cable_sizing)
+  // - "Arc flash" (arc_flash)
+  // Excluded as too slow on sample grid:
+  // - "DER/BESS dispatch (8760 h)" (pypsa_der)
+  // - "PV hosting capacity" (hosting_capacity)
+
+  const studiesToRun = [
+    { label: "Model check", id: "check_model" },
+    { label: "Contingency N-1", id: "run_contingency" },
+    { label: "Time series", id: "run_time_series" },
+    { label: "OPF dispatch", id: "run_opf" },
+    { label: "DC load flow", id: "dc_load_flow" },
+    { label: "Flow sensitivities (PTDF)", id: "flow_sensitivities" },
+    { label: "Voltage sensitivities", id: "voltage_sensitivities" },
+    { label: "PV curve", id: "pv_curve" },
+    { label: "QV curve", id: "qv_curve" },
+    { label: "Dynamics", id: "run_dynamics" },
+    { label: "Harmonic scan", id: "harmonic_scan" },
+    { label: "Motor starting", id: "motor_starting" },
+    { label: "Area summary", id: "areas" },
+    { label: "Breaker duty", id: "breaker_duty" },
+    { label: "Line constants", id: "line_constants" },
+  ];
+
+  const excludedStudies = [
+    { label: "DER/BESS dispatch (8760 h)", id: "pypsa_der", reason: "8760-hour solve too slow for E2E gate" },
+    { label: "PV hosting capacity", id: "hosting_capacity", reason: "12 bisection solves too slow for E2E gate" },
+  ];
+
+  // Verify excluded studies are listed but don't click them
+  for (const study of excludedStudies) {
+    await expect(page.locator(".tool-row").filter({ has: page.getByText(study.label, { exact: true }) })).toHaveCount(1);
+  }
+
+  // Ensure we start on the Studies tab (left panel section #sec-analysis)
+  // The studies list is always visible in the left sidebar.
+
+  for (const study of studiesToRun) {
+    const row = page.locator(".tool-row").filter({ has: page.getByText(study.label, { exact: true }) });
+    await expect(row).toHaveCount(1);
+
+    // Click Run button for this study
+    await row.locator("button").first().click();
+
+    // Wait for analysis to appear in Studies tab (right drawer, Studies tab)
+    // The analysis title should match the study label (or a close variant)
+    await expect
+      .poll(
+        async () => {
+          const analysisWrap = page.locator(".analysis-wrap");
+          if (await analysisWrap.count() === 0) return null;
+          const title = await analysisWrap.locator(".analysis-head b").textContent();
+          return title;
+        },
+        { timeout: 90_000, intervals: [1000, 2000, 5000] }
+      )
+      .not.toBeNull();
+
+    // Verify no "failed" error log for this action in Console tab
+    await page.locator(".drawer-tabs button", { hasText: "Console" }).click();
+    const consoleErrors = page.locator(".console-line.error");
+    const errorCount = await consoleErrors.count();
+    // Filter errors that mention this study's id or label
+    const studyErrors = await consoleErrors.filter({ hasText: study.id }).count();
+    const labelErrors = await consoleErrors.filter({ hasText: study.label }).count();
+    expect(studyErrors + labelErrors, `Console errors for ${study.label} (${study.id})`).toBe(0);
+    await page.locator(".drawer-tabs button", { hasText: "Studies" }).click();
+
+    // Record the analysis title for reporting
+    const analysisTitle = await page.locator(".analysis-head b").textContent();
+    console.log(`[SWEEP] ${study.label} (${study.id}) → ${analysisTitle}`);
+  }
+
+  // Final sanity: app still alive
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
+test("Dashboard button opens compliance dashboard with PASS/WARNING/FAIL counts", async ({ page }) => {
+  await gotoApp(page);
+
+  // Click Dashboard in Outputs section (does NOT trigger a download; only populates Studies tab)
+  await page.locator("#sec-outputs button", { hasText: "Dashboard" }).click();
+
+  // Verify Studies tab shows "Compliance dashboard" title
+  await expect(page.locator(".analysis-head b")).toContainText("Compliance dashboard", { timeout: 30_000 });
+
+  // Verify summary mentions PASS/WARNING/FAIL counts line
+  const summaryText = await page.locator(".analysis-summary").textContent();
+  expect(summaryText).toMatch(/pass|PASS/);
+  expect(summaryText).toMatch(/fail|FAIL/);
+  expect(summaryText).toMatch(/warning|WARNING/);
+  console.log(`[DASHBOARD] Summary: ${summaryText}`);
+});
+
+test("Compliance report HTML export downloads compliance-report.html", async ({ page }) => {
+  await gotoApp(page);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#sec-outputs button", { hasText: "Report (HTML)" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("compliance-report.html");
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
+// ============================================================================
+// Task 2 — C7 large-canvas measurement
+// ============================================================================
+
+test("C7 large-canvas measurement: 1000-bus radial grid load & render performance", async ({ page }) => {
+  test.setTimeout(240_000);
+
+  // Generate 1000-bus radial grid JSON in Node (temp file)
+  const gridJson = generate1000BusGrid();
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const tmpPath = path.join(os.tmpdir(), `voltgrid-1000bus-${Date.now()}.volt.json`);
+  fs.writeFileSync(tmpPath, JSON.stringify(gridJson));
+
+  try {
+    await page.goto("/");
+    await expect(page.locator(".titlebar")).toBeVisible();
+
+    // Measure (a) ms from file set to first .react-flow__node attached
+    const t0 = Date.now();
+    await page.locator('input[type="file"][accept=".json,.volt.json"]').first().setInputFiles(tmpPath);
+
+    // Wait for first node to appear
+    await expect
+      .poll(() => page.locator(".react-flow__node").count(), { timeout: 60_000 })
+      .toBeGreaterThan(0);
+    const tFirstNode = Date.now();
+    const firstNodeMs = tFirstNode - t0;
+
+    // Measure (b) ms until node count stable (>0) and canvas viewport visible
+    let prevCount = 0;
+    let stableCount = 0;
+    let tStable = 0;
+    for (let i = 0; i < 30; i++) {
+      const count = await page.locator(".react-flow__node").count();
+      if (count > 0 && count === prevCount) {
+        stableCount++;
+        if (stableCount >= 3) {
+          tStable = Date.now();
+          break;
+        }
+      } else {
+        stableCount = 0;
+        prevCount = count;
+      }
+      await page.waitForTimeout(200);
+    }
+    const stableMs = tStable ? tStable - t0 : 0;
+
+    // Also check canvas viewport visible
+    await expect(page.locator(".react-flow__viewport")).toBeVisible({ timeout: 10_000 });
+
+    // Measure (c) average rAF frame time + fps over 3 s idle after load
+    const perfMetrics = await page.evaluate(async () => {
+      const samples: number[] = [];
+      let frame = 0;
+      let lastTime = performance.now();
+      let resolveFn: (value: { avgFrameMs: number; fps: number }) => void;
+      const promise = new Promise<{ avgFrameMs: number; fps: number }>((resolve) => {
+        resolveFn = resolve;
+      });
+
+      function tick(now: number) {
+        const dt = now - lastTime;
+        samples.push(dt);
+        lastTime = now;
+        frame++;
+        if (now - performance.timeOrigin > 3000 || samples.length >= 180) {
+          const avg = samples.reduce((a, b) => a + b, 0) / samples.length;
+          resolveFn({ avgFrameMs: avg, fps: 1000 / avg });
+        } else {
+          requestAnimationFrame(tick);
+        }
+      }
+      requestAnimationFrame(tick);
+      return promise;
+    });
+
+    // Measure (d) count of rendered .react-flow__node elements (onlyRenderVisibleElements culls)
+    const renderedNodeCount = await page.locator(".react-flow__node").count();
+
+    // Assertions: generous anti-flake bounds
+    expect(firstNodeMs, "first node attached").toBeLessThan(60_000);
+    expect(perfMetrics.fps, "average fps over 3s idle").toBeGreaterThan(5);
+    expect(renderedNodeCount, "rendered node count").toBeGreaterThan(0);
+
+    // Log all numbers with prefix "C7-PERF"
+    console.log(`C7-PERF firstNodeMs=${firstNodeMs}`);
+    console.log(`C7-PERF stableMs=${stableMs}`);
+    console.log(`C7-PERF avgFrameMs=${perfMetrics.avgFrameMs.toFixed(2)}`);
+    console.log(`C7-PERF fps=${perfMetrics.fps.toFixed(2)}`);
+    console.log(`C7-PERF renderedNodeCount=${renderedNodeCount}`);
+  } finally {
+    // Cleanup temp file
+    fs.unlinkSync(tmpPath);
+  }
+});
+
+function generate1000BusGrid(): object {
+  const buses = [];
+  const lines = [];
+  const loads = [];
+  const extGrids = [];
+
+  for (let i = 1; i <= 1000; i++) {
+    const id = `bus-${String(i).padStart(4, "0")}`;
+    buses.push({
+      id,
+      name: id,
+      vn_kv: 11.0,
+      type: "pq",
+      in_service: true,
+      x: i * 50,
+      y: 0,
+    });
+  }
+
+  // External grid at bus-0001
+  extGrids.push({
+    id: "ext-grid-1",
+    bus: "bus-0001",
+    vm_pu: 1.0,
+    va_deg: 0.0,
+    s_sc_max_mva: 1000,
+    s_sc_min_mva: 500,
+    rx_max: 0.1,
+    rx_min: 0.1,
+    in_service: true,
+  });
+
+  // Lines between consecutive buses
+  for (let i = 1; i < 1000; i++) {
+    const from = `bus-${String(i).padStart(4, "0")}`;
+    const to = `bus-${String(i + 1).padStart(4, "0")}`;
+    lines.push({
+      id: `line-${String(i).padStart(4, "0")}`,
+      name: `line-${String(i).padStart(4, "0")}`,
+      from_bus: from,
+      to_bus: to,
+      r_ohm_per_km: 0.1,
+      x_ohm_per_km: 0.08,
+      c_nf_per_km: 0,
+      length_km: 1.0,
+      max_i_ka: 0.2,
+      in_service: true,
+      std_type: "NAYY 4x150 SE",
+    });
+  }
+
+  // Loads 0.05 MW at every 10th bus (starting from bus-0010)
+  for (let i = 10; i <= 1000; i += 10) {
+    const busId = `bus-${String(i).padStart(4, "0")}`;
+    loads.push({
+      id: `load-${String(i / 10).padStart(3, "0")}`,
+      name: `load-${String(i / 10).padStart(3, "0")}`,
+      bus: busId,
+      p_mw: 0.05,
+      q_mvar: 0.02,
+      scaling: 1.0,
+      in_service: true,
+    });
+  }
+
+  return {
+    id: "grid-1000bus",
+    name: "1000-bus radial test grid",
+    version: "1.0",
+    standards_pack: { id: "pack-iec-global", version: "1.0" },
+    buses,
+    lines,
+    loads,
+    ext_grids: extGrids,
+    transformers: [],
+    switches: [],
+    capacitors: [],
+    generators: [],
+    motors: [],
+    dlines: [],
+    measurements: [],
+    annotations: [],
+    studies: {},
+    results: {},
+  };
+}
