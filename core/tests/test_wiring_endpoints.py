@@ -87,3 +87,28 @@ def test_rates_update_endpoint(tmp_path, client):
               "material_cost": 1.0},
     )
     assert bad.status_code == 400
+
+
+def test_pypsa_der_endpoint(client):
+    response = client.post(
+        "/studies/pypsa-der", json={"grid": _factory(), "hours": 24}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["optimal"] is True
+    assert body["hours"] == 24
+
+
+def test_hosting_capacity_endpoint(client):
+    response = client.post(
+        "/studies/hosting-capacity",
+        json={"grid": _factory(), "bus_id": "bus-04kv", "hours": 24},
+    )
+    assert response.status_code == 200
+    assert response.json()["hosting_mw"] >= 0
+
+    bad = client.post(
+        "/studies/hosting-capacity",
+        json={"grid": _factory(), "bus_id": "nope", "hours": 24},
+    )
+    assert bad.status_code == 400

@@ -461,6 +461,52 @@ def dynamics_andes(payload: dict) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.post("/studies/pypsa-der")
+def pypsa_der_optimization(payload: dict) -> dict:
+    """PyPSA DER/BESS techno-economic optimisation over hourly snapshots (D3).
+
+    Optional dependency (extra ``pypsa``); 501 when PyPSA is not installed.
+    Body: {grid, hours?, load_profile?, pv_profile?, wind_profile?,
+    marginal_costs?, expandable_storage?, curtailment_cost?}.
+    """
+    from voltengine.solvers.pypsa_opt import run_der_optimization
+
+    grid = _parse_grid(payload)
+    try:
+        return run_der_optimization(
+            grid,
+            hours=int(payload.get("hours", 8760)),
+            load_profile=payload.get("load_profile"),
+            pv_profile=payload.get("pv_profile"),
+            wind_profile=payload.get("wind_profile"),
+            marginal_costs=payload.get("marginal_costs"),
+            expandable_storage=bool(payload.get("expandable_storage", False)),
+            curtailment_cost=float(payload.get("curtailment_cost", 10.0)),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/hosting-capacity")
+def hosting_capacity_study(payload: dict) -> dict:
+    """Hosting capacity (additional PV MW) at a bus before overloads (D3)."""
+    from voltengine.solvers.pypsa_opt import hosting_capacity
+
+    grid = _parse_grid(payload)
+    try:
+        return hosting_capacity(
+            grid,
+            str(payload["bus_id"]),
+            hours=int(payload.get("hours", 168)),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/studies/opendss")
 def opendss_load_flow(payload: dict) -> dict:
     """OpenDSS 3-phase unbalanced load flow (optional dependency, extra ``opendss``)."""
