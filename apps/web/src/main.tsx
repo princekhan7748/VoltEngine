@@ -379,6 +379,10 @@ function App() {
   const [motorKva, setMotorKva] = useState("100");
   const [lineConstants, setLineConstants] = useState<LineConstantsForm>(LINE_CONSTANT_PRESETS.overhead);
   const [bomCurrency, setBomCurrency] = useState("");
+  const [ratePackDir, setRatePackDir] = useState("");
+  const [rateItemId, setRateItemId] = useState("");
+  const [rateMaterialCost, setRateMaterialCost] = useState("");
+  const [rateInstallationCost, setRateInstallationCost] = useState("");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [tccReport, setTccReport] = useState<TccReport | null>(null);
   const [tccBusy, setTccBusy] = useState(false);
@@ -1032,6 +1036,80 @@ function App() {
     }
   }, [grid, log, resolveApiBase]);
 
+  const downloadDocx = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/report/docx`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...(bomCurrency ? { currency: bomCurrency } : {}) }),
+      });
+      if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
+      downloadBlob(await response.blob(), "voltengine-report.docx");
+      log("success", "DOCX report downloaded (voltengine-report.docx).");
+    } catch (error) {
+      log("error", `DOCX report failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [bomCurrency, grid, log, resolveApiBase]);
+
+  const exportRaw = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/export/raw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid }),
+      });
+      if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
+      downloadTextFile("voltengine.raw", await response.text(), "text/plain");
+      log("success", "PSS/E RAW downloaded (voltengine.raw).");
+    } catch (error) {
+      log("error", `PSS/E RAW export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
+  const updatePackRate = useCallback(async () => {
+    const packDir = ratePackDir.trim();
+    const itemId = rateItemId.trim();
+    if (!packDir || !itemId) {
+      log("error", "Pack-rate update needs a pack directory and an item id.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const active = packInfos.find((pack) => pack.id === (grid.standards_pack?.id ?? FALLBACK_PACKS[0].id));
+      const currency = bomCurrency || active?.currencies?.[0] || "USD";
+      const materialCost = Number(rateMaterialCost);
+      const installationCost = Number(rateInstallationCost);
+      const response = await fetch(`${base}/packs/rates/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pack_dir: packDir,
+          currency,
+          item_id: itemId,
+          ...(rateMaterialCost.trim() !== "" && Number.isFinite(materialCost) ? { material_cost: materialCost } : {}),
+          ...(rateInstallationCost.trim() !== "" && Number.isFinite(installationCost) ? { installation_cost: installationCost } : {}),
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const entry = (payload as { entry?: Record<string, unknown> }).entry ?? {};
+      log("success", `Rate updated: ${itemId} (${currency}) · material ${String(entry.material_cost ?? "—")} · installation ${String(entry.installation_cost ?? "—")}.`);
+    } catch (error) {
+      log("error", `Pack-rate update failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [bomCurrency, grid.standards_pack?.id, log, packInfos, rateInstallationCost, rateItemId, rateMaterialCost, ratePackDir, resolveApiBase]);
+
   const resolvedTargetBusId = useCallback(() => {
     if (targetBusId) return targetBusId;
     if (selected?.kind === "bus") return selected.element.id;
@@ -1670,6 +1748,8 @@ function App() {
             <button className="toolbar-btn" disabled={busy} onClick={() => void generateBom()} title="Bill of materials + costing from the active Standards Pack rates">BOM</button>
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportReportPdf()} title="Compliance report (PDF) from the active Standards Pack template">PDF</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void downloadDocx()} title="Engineering report (DOCX) from the active Standards Pack rates">DOCX</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void exportRaw()} title="PSS/E RAW v36 text export">RAW</button>
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportXlsx()} title="Study results workbook (.xlsx): load flow + short circuit">XLSX</button>
             <button className="toolbar-btn" onClick={() => void downloadSld("svg")} title="Single-line diagram (.svg)">SLD SVG</button>
             <button className="toolbar-btn" onClick={() => void downloadSld("png")} title="Single-line diagram (.png, 2x)">SLD PNG</button>
@@ -1972,8 +2052,18 @@ function App() {
               <button disabled={busy} onClick={() => void exportBomFile("csv")}>BOM (CSV)</button>
               <button disabled={busy} onClick={() => void exportReport()}>Report (HTML)</button>
               <button disabled={busy} onClick={() => void exportReportPdf()}>Report (PDF)</button>
+              <button disabled={busy} onClick={() => void downloadDocx()}>Report (DOCX)</button>
+              <button disabled={busy} onClick={() => void exportRaw()}>PSS/E RAW</button>
               <button disabled={busy} onClick={() => void exportXlsx()}>Results (XLSX)</button>
             </div>
+            <label className="study-field"><span>Pack dir</span><input value={ratePackDir} onChange={(event) => setRatePackDir(event.target.value)} placeholder="Pack directory path on this machine" /></label>
+            <label className="study-field"><span>Rate item id</span><input value={rateItemId} onChange={(event) => setRateItemId(event.target.value)} placeholder="Rate-card item id" /></label>
+            <label className="study-field"><span>Material cost</span><input type="number" step="any" value={rateMaterialCost} onChange={(event) => setRateMaterialCost(event.target.value)} /></label>
+            <label className="study-field"><span>Installation cost</span><input type="number" step="any" value={rateInstallationCost} onChange={(event) => setRateInstallationCost(event.target.value)} /></label>
+            <div className="study-file-actions">
+              <button disabled={busy || !ratePackDir.trim() || !rateItemId.trim()} onClick={() => void updatePackRate()}>Update rate</button>
+            </div>
+            <div className="pack-manager-note">Updates one rate-card item in the pack directory on the solver machine (BOM currency above, else the pack default). The pack list does not expose server paths, so enter the directory explicitly.</div>
           </section>
           <section className="palette-section" id="sec-model">
             <div className="section-heading"><span>Symbols</span><span className="eyebrow">IEC 60617 · drag to canvas</span></div>
@@ -2292,6 +2382,8 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void autoLayout(); }}>Auto-layout (ELK)</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
+        <button onClick={() => { setCommandOpen(false); void downloadDocx(); }}>Export report (DOCX)</button>
+        <button onClick={() => { setCommandOpen(false); void exportRaw(); }}>Export PSS/E RAW</button>
         <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>
         <button onClick={() => { setCommandOpen(false); void runAnalysis("check_model"); }}>Run model check</button>
         <button onClick={() => { setCommandOpen(false); setActiveTab("TCC"); }}>Open TCC coordination tab</button>

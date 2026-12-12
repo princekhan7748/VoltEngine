@@ -207,3 +207,50 @@ test("SLD PDF export downloads a PDF", async ({ page }) => {
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("voltengine-sld.pdf");
 });
+
+test("PSS/E RAW export downloads voltengine.raw", async ({ page }) => {
+  await gotoApp(page);
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator(".grouped-toolbar button", { hasText: "RAW" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("voltengine.raw");
+});
+
+test("DOCX report export downloads voltengine-report.docx", async ({ page }) => {
+  await gotoApp(page);
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator(".grouped-toolbar button", { hasText: "DOCX" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("voltengine-report.docx");
+});
+
+test("pack rate editor enables Update rate once pack dir and item id are set", async ({ page }) => {
+  await gotoApp(page);
+  const outputs = page.locator("#sec-outputs");
+  await outputs.getByLabel(/Pack dir/).fill("standards/packs/pack-iec-global");
+  await outputs.getByLabel(/Rate item id/).fill("cable-240mm2");
+  await expect(outputs.locator("button", { hasText: "Update rate" })).toBeEnabled();
+});
+
+test("new studies are listed and IEEE 519 / OpenDSS / ANDES run", async ({ page }) => {
+  await gotoApp(page);
+  for (const label of ["OpenDSS unbalanced LF", "ANDES stability", "IEEE 519 check"]) {
+    await expect(page.locator(".tool-row").filter({ has: page.getByText(label, { exact: true }) })).toHaveCount(1);
+  }
+
+  const ieeeRow = page.locator(".tool-row").filter({ has: page.getByText("IEEE 519 check", { exact: true }) });
+  await ieeeRow.locator("button").first().click();
+  await expect(page.locator(".analysis-wrap")).toContainText("IEEE 519: PASS", { timeout: 60_000 });
+
+  const opendssRow = page.locator(".tool-row").filter({ has: page.getByText("OpenDSS unbalanced LF", { exact: true }) });
+  await opendssRow.locator("button").first().click();
+  await expect(page.locator(".analysis-wrap")).toContainText("OpenDSS unbalanced LF", { timeout: 60_000 });
+  await expect(page.locator(".analysis-wrap")).toContainText("Losses");
+
+  const andesRow = page.locator(".tool-row").filter({ has: page.getByText("ANDES stability", { exact: true }) });
+  await andesRow.locator("button").first().click();
+  // The sample grid has no synchronous generators, so ANDES returns its
+  // early-exit message deterministically instead of integrating a TDS.
+  await expect(page.locator(".analysis-wrap")).toContainText("ANDES stability:", { timeout: 60_000 });
+  await expect(page.locator(".titlebar")).toBeVisible();
+});

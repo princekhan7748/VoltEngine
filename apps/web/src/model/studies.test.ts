@@ -65,6 +65,64 @@ describe("buildStudyRequest", () => {
     expect(ids).toContain("voltage_sensitivities");
     expect(ids).toContain("scale_loads");
     expect(ids).toContain("line_constants");
+    expect(ids).toContain("opendss_lf");
+    expect(ids).toContain("dynamics_andes");
+    expect(ids).toContain("ieee519");
+  });
+
+  it("builds OpenDSS and ANDES requests with grid fault events", () => {
+    const opendss = buildStudyRequest("opendss_lf", grid, "pack-iec-global", opts);
+    expect(opendss.endpoint).toBe("/studies/opendss");
+    expect(opendss.body).toEqual({ grid, phases: "ABC" });
+
+    const andes = buildStudyRequest("dynamics_andes", grid, "pack-iec-global", opts);
+    expect(andes.endpoint).toBe("/studies/dynamics-andes");
+    expect(andes.body.grid).toBe(grid);
+    expect(andes.body.events).toEqual([
+      { type: "fault", bus: "bus-mcc", t_on: 1.0, t_off: 1.15, z: 0.05 },
+    ]);
+    expect(andes.body).toMatchObject({ tf: 10.0, dt: 0.01 });
+  });
+
+  it("derives IEEE 519 Isc/IL from short-circuit results and target-bus load", () => {
+    // Factory grid: no SC results yet, so Isc defaults to 25 kA;
+    // bus-mcc has a 0.25 MW load at 0.4 kV, pf 0.9.
+    const derived = buildStudyRequest("ieee519", grid, "pack-iec-global", opts);
+    expect(derived.endpoint).toBe("/studies/ieee519");
+    expect(derived.body.isc_ka).toBe(25);
+    expect(derived.body.il_ka).toBeCloseTo(0.25 / (Math.sqrt(3) * 0.4 * 0.9), 6);
+    expect(derived.body.harmonic_currents_pct).toEqual({ "5": 4.0, "7": 2.5, "11": 1.5 });
+  });
+
+  it("uses stored short-circuit kA and falls back to total load for IEEE 519 IL", () => {
+    const fakeGrid = {
+      buses: [
+        { id: "bus-a", vn_kv: 11 },
+        { id: "bus-b", vn_kv: 0.4 },
+      ],
+      loads: [{ id: "load-a", bus: "bus-a", p_mw: 1.1, q_mvar: 0 }],
+      results: {
+        short_circuit: {
+          study: "short_circuit",
+          converged: true,
+          solver: "pandapower",
+          solver_version: "test",
+          short_circuit: { "bus-a": { ikss_ka: 20 } },
+        },
+      },
+    } as unknown as Grid;
+
+    const atA = buildStudyRequest("ieee519", fakeGrid, "pack-iec-global", { ...opts, targetBusId: "bus-a" });
+    expect(atA.body.isc_ka).toBe(20);
+    expect(atA.body.il_ka).toBeCloseTo(1.1 / (Math.sqrt(3) * 11 * 0.9), 6);
+
+    const atB = buildStudyRequest("ieee519", fakeGrid, "pack-iec-global", { ...opts, targetBusId: "bus-b" });
+    expect(atB.body.isc_ka).toBe(25);
+    expect(atB.body.il_ka).toBeCloseTo(1.1 / (Math.sqrt(3) * 0.4 * 0.9), 6);
+
+    const noLoad = { ...fakeGrid, loads: [] } as unknown as Grid;
+    const floored = buildStudyRequest("ieee519", noLoad, "pack-iec-global", { ...opts, targetBusId: "bus-a" });
+    expect(floored.body.il_ka).toBe(0.05);
   });
 });
 
@@ -127,8 +185,130 @@ describe("summarizeAnalysis / extractTable", () => {
     expect(voltage[0]).toContain("bus-mcc/bus-mcc 0.1234");
   });
 
+  it("summarises OpenDSS voltages per phase and guards empty payloads", () => {
+    const lines = summarizeAnalysis("opendss_lf", {
+      converged: true,
+      losses_kw: 12.34,
+      slack_bus: "bus-11kv",
+      solver: "opendssdirect",
+      iterations: 5,
+      bus_voltages: {
+        "bus-a": { vm_pu: { A: 1.0, B: 0.99, C: 1.01 }, va_degree: { A: 0, B: -1, C: 1 } },
+        "bus-b": { vm_pu: { A: 0.95, B: 0.94, C: 0.96 } },
+      },
+    });
+    expect(lines[0]).toContain("converged");
+    expect(lines[0]).toContain("slack bus-11kv");
+    expect(lines[1]).toContain("12.34 kW");
+    expect(lines.join("\n")).toContain("Phase A V min 0.950 · max 1.000 p.u.");
+    expect(lines.join("\n")).toContain("Phase C V min 0.960 · max 1.010 p.u.");
+
+    const empty = summarizeAnalysis("opendss_lf", {});
+    expect(empty.join("\n")).toContain("No per-phase bus voltages returned.");
+  });
+
+  it("summarises ANDES stability from the solver dict keys", () => {
+    const stable = summarizeAnalysis("dynamics_andes", {
+      converged: true,
+      pflow_converged: true,
+      tds_converged: true,
+      stable: true,
+      max_angle_separation_deg: 42.5,
+      loss_of_synchronism: [],
+      messages: [],
+      solver: "andes-2.0.0",
+    });
+    expect(stable[0]).toContain("STABLE");
+    expect(stable[1]).toContain("42.5");
+    expect(stable.join("\n")).toContain("No loss of synchronism");
+
+    const unstable = summarizeAnalysis("dynamics_andes", {
+      converged: false,
+      stable: false,
+      max_angle_separation_deg: 260,
+      loss_of_synchronism: ["gen-1"],
+      messages: ["No in-service synchronous generators."],
+    });
+    expect(unstable[0]).toContain("UNSTABLE");
+    expect(unstable.join("\n")).toContain("Loss of synchronism: gen-1");
+    expect(unstable.join("\n")).toContain("No in-service synchronous generators.");
+
+    expect(summarizeAnalysis("dynamics_andes", {})[0]).toContain("see table / JSON");
+  });
+
+  it("summarises IEEE 519 pass/fail and extracts per-order rows", () => {
+    const payload = {
+      isc_il_ratio: 62.3,
+      tdd_actual_pct: 8.0,
+      tdd_limit_pct: 12.0,
+      overall_pass: true,
+      per_order: {
+        "11": { limit_pct: 3.5, actual_pct: 1.5, pass: true },
+        "5": { limit_pct: 7.0, actual_pct: 4.0, pass: true },
+        "7": { limit_pct: 7.0, actual_pct: 2.5, pass: true },
+      },
+    };
+    const lines = summarizeAnalysis("ieee519", payload);
+    expect(lines[0]).toContain("PASS");
+    expect(lines[0]).toContain("Isc/IL 62.3");
+    expect(lines[0]).toContain("TDD 8.00% (limit 12.00%)");
+    expect(lines[1]).toContain("Order 5:");
+    expect(lines[1]).toContain("4.00% (limit 7.00%) — PASS");
+
+    const failing = summarizeAnalysis("ieee519", {
+      isc_il_ratio: 10,
+      tdd_actual_pct: 20,
+      tdd_limit_pct: 5,
+      overall_pass: false,
+      per_order: { "5": { limit_pct: 4.0, actual_pct: 9.0, pass: false } },
+    });
+    expect(failing[0]).toContain("FAIL");
+    expect(failing[1]).toContain("FAIL");
+
+    const table = extractTable(payload);
+    expect(table?.rows).toHaveLength(3);
+    expect(table?.rows.find((row) => row.id === "5")?.actual_pct).toBe(4.0);
+  });
+
   it("returns no table for scalar payloads", () => {
     expect(extractTable({ optimal: true })).toBeNull();
+  });
+
+  it("builds and summarises PyPSA DER + hosting-capacity requests", () => {
+    const der = buildStudyRequest("pypsa_der", grid, "pack-iec-global", opts);
+    expect(der.endpoint).toBe("/studies/pypsa-der");
+    expect(der.body.hours).toBe(8760);
+
+    const host = buildStudyRequest("hosting_capacity", grid, "pack-iec-global", {
+      ...opts,
+      targetBusId: "bus-04kv",
+    });
+    expect(host.endpoint).toBe("/studies/hosting-capacity");
+    expect(host.body.bus_id).toBe("bus-04kv");
+
+    const derLines = summarizeAnalysis("pypsa_der", {
+      optimal: true,
+      hours: 8760,
+      objective_currency: 12345,
+      load_mwh: 100,
+      renewable_mwh: 40,
+      curtailed_mwh: 2,
+      peak_line_loading_percent: 55,
+      storage: { bess1: { charge_mwh: 10, discharge_mwh: 9 } },
+    });
+    expect(derLines[0]).toContain("optimal");
+    expect(derLines[1]).toContain("curtailed 2.0 MWh");
+    expect(derLines.join(" ")).toContain("bess1");
+
+    const hostLines = summarizeAnalysis("hosting_capacity", {
+      bus_id: "bus-b",
+      hosting_mw: 1.545,
+      existing_pv_mw: 0.12,
+      hours: 168,
+      binding_element: null,
+    });
+    expect(hostLines[0]).toContain("1.545 MW additional PV");
+    expect(hostLines[0]).toContain("bus-b");
   });
 });
 

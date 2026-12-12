@@ -28,7 +28,12 @@ export type StudyActionId =
   | "cable_sizing"
   | "areas"
   | "scale_loads"
-  | "line_constants";
+  | "line_constants"
+  | "opendss_lf"
+  | "dynamics_andes"
+  | "ieee519"
+  | "pypsa_der"
+  | "hosting_capacity";
 
 export type StudyAction = { id: StudyActionId; label: string; description: string };
 
@@ -51,6 +56,11 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "areas", label: "Area summary", description: "Load/generation totals for the whole grid as one area" },
   { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads scaled by 1.5 (undoable)" },
   { id: "line_constants", label: "Line constants", description: "Per-km R/X/C from overhead geometry or coaxial cable geometry" },
+  { id: "opendss_lf", label: "OpenDSS unbalanced LF", description: "Three-phase unbalanced load flow (OpenDSS)" },
+  { id: "dynamics_andes", label: "ANDES stability", description: "ANDES RMS transient stability for a fault at the target bus" },
+  { id: "ieee519", label: "IEEE 519 check", description: "Harmonic-current limits at the target bus from Isc/IL (default 5th/7th/11th)" },
+  { id: "pypsa_der", label: "DER/BESS dispatch (8760 h)", description: "PyPSA hourly DER + storage dispatch optimisation over a full year (synthesised profiles)" },
+  { id: "hosting_capacity", label: "PV hosting capacity", description: "Additional PV (MW) the target bus can host before overload/curtailment (168 h representative week)" },
 ];
 
 export type LineConstantsForm = {
@@ -231,6 +241,53 @@ export function buildStudyRequest(
         endpoint: "/studies/line-constants",
         body: buildLineConstantsPayload(options.lineConstants ?? LINE_CONSTANT_PRESETS.overhead),
       };
+    case "opendss_lf":
+      return { endpoint: "/studies/opendss", body: { grid, phases: "ABC" } };
+    case "dynamics_andes":
+      return {
+        endpoint: "/studies/dynamics-andes",
+        body: {
+          grid,
+          events: [{ type: "fault", bus: targetBusId, t_on: 1.0, t_off: 1.15, z: 0.05 }],
+          tf: 10.0,
+          dt: 0.01,
+        },
+      };
+    case "ieee519": {
+      const results = rec(grid.results);
+      const scStudy = rec(results.short_circuit);
+      const scMap = rec(scStudy.short_circuit);
+      const ikss = num(rec(scMap[targetBusId]).ikss_ka) ?? num(rec(scStudy[targetBusId]).ikss_ka);
+      const iscKa = ikss != null && ikss > 0 ? ikss : 25;
+      const busById = new Map((grid.buses ?? []).map((bus) => [bus.id, bus]));
+      const targetBus = busById.get(targetBusId);
+      const loadMwAt = (busId: string) =>
+        (grid.loads ?? [])
+          .filter((load) => load.bus === busId && (load as { in_service?: boolean }).in_service !== false)
+          .reduce((sum, load) => sum + (num(load.p_mw) ?? 0) * (num(load.scaling) ?? 1), 0);
+      const targetLoadMw = loadMwAt(targetBusId);
+      const totalLoadMw = (grid.loads ?? [])
+        .filter((load) => (load as { in_service?: boolean }).in_service !== false)
+        .reduce((sum, load) => sum + (num(load.p_mw) ?? 0) * (num(load.scaling) ?? 1), 0);
+      const vnKv = num(targetBus?.vn_kv) ?? num((grid.buses ?? [])[0]?.vn_kv);
+      const ilSourceMw = targetLoadMw > 0 ? targetLoadMw : totalLoadMw;
+      const ilKa =
+        vnKv != null && vnKv > 0 && ilSourceMw > 0
+          ? Math.max(ilSourceMw / (Math.sqrt(3) * vnKv * 0.9), 0.05)
+          : 0.05;
+      return {
+        endpoint: "/studies/ieee519",
+        body: {
+          isc_ka: iscKa,
+          il_ka: ilKa,
+          harmonic_currents_pct: { "5": 4.0, "7": 2.5, "11": 1.5 },
+        },
+      };
+    }
+    case "pypsa_der":
+      return { endpoint: "/studies/pypsa-der", body: { grid, hours: 8760 } };
+    case "hosting_capacity":
+      return { endpoint: "/studies/hosting-capacity", body: { grid, bus_id: targetBusId, hours: 168 } };
   }
 }
 
@@ -443,6 +500,81 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
       return [...lines, ...notes.slice(0, 3)];
     }
+    case "opendss_lf": {
+      const busVoltages = rec(body.bus_voltages);
+      const busEntries = Object.entries(busVoltages);
+      const phaseRanges: string[] = [];
+      for (const phase of ["A", "B", "C"]) {
+        const values = busEntries
+          .map(([, v]) => num(rec(rec(v).vm_pu)[phase]))
+          .filter((v): v is number => v != null);
+        if (values.length) {
+          phaseRanges.push(
+            `Phase ${phase} V min ${fmt(Math.min(...values), 3)} · max ${fmt(Math.max(...values), 3)} p.u.`,
+          );
+        }
+      }
+      const iterations = num(body.iterations);
+      return [
+        `OpenDSS unbalanced LF ${body.converged ? "converged" : "did not converge"} · slack ${String(body.slack_bus ?? "—")} · solver ${String(body.solver ?? "opendss")}${iterations != null ? ` · ${iterations} iteration(s)` : ""}.`,
+        `Losses ${fmt(body.losses_kw)} kW · ${busEntries.length} bus(es) reported.`,
+        ...(phaseRanges.length ? phaseRanges : ["No per-phase bus voltages returned."]),
+      ];
+    }
+    case "dynamics_andes": {
+      const known =
+        body.stable != null || body.converged != null || body.max_angle_separation_deg != null;
+      const messages = Array.isArray(body.messages) ? body.messages.map(String) : [];
+      const loss = Array.isArray(body.loss_of_synchronism) ? body.loss_of_synchronism.map(String) : [];
+      if (!known) {
+        return [
+          "ANDES stability completed — see table / JSON below.",
+          ...messages.slice(0, 4),
+        ];
+      }
+      return [
+        `ANDES stability: ${body.stable ? "STABLE" : "UNSTABLE"} (converged: ${String(body.converged ?? "—")} · TDS: ${String(body.tds_converged ?? "—")} · solver ${String(body.solver ?? "andes")}).`,
+        `Max angle separation ${fmt(body.max_angle_separation_deg, 1)}°.`,
+        loss.length ? `Loss of synchronism: ${loss.join(", ")}.` : "No loss of synchronism.",
+        ...messages.slice(0, 4),
+      ];
+    }
+    case "ieee519": {
+      const perOrder = rec(body.per_order);
+      const orderLines = Object.entries(perOrder)
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .slice(0, 5)
+        .map(([order, v]) => {
+          const entry = rec(v);
+          return `Order ${order}: ${fmt(entry.actual_pct)}% (limit ${fmt(entry.limit_pct)}%) — ${entry.pass === false ? "FAIL" : "PASS"}`;
+        });
+      return [
+        `IEEE 519: ${body.overall_pass ? "PASS" : "FAIL"} · Isc/IL ${fmt(body.isc_il_ratio, 1)} · TDD ${fmt(body.tdd_actual_pct)}% (limit ${fmt(body.tdd_limit_pct)}%).`,
+        ...(orderLines.length ? orderLines : ["No per-order harmonic results returned."]),
+      ];
+    }
+    case "pypsa_der": {
+      const storage = rec(body.storage);
+      const storageLines = Object.entries(storage).slice(0, 4).map(([id, v]) => {
+        const entry = rec(v);
+        return `${id}: charge ${fmt(entry.charge_mwh, 1)} MWh · discharge ${fmt(entry.discharge_mwh, 1)} MWh`;
+      });
+      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      return [
+        `PyPSA DER dispatch ${body.optimal ? "optimal" : "not optimal"} over ${fmt(body.hours, 0)} h · objective ${fmt(body.objective_currency, 0)}.`,
+        `Load ${fmt(body.load_mwh, 1)} MWh · renewable ${fmt(body.renewable_mwh, 1)} MWh · curtailed ${fmt(body.curtailed_mwh, 1)} MWh · peak loading ${fmt(body.peak_line_loading_percent, 1)}%.`,
+        ...storageLines,
+        ...notes.slice(0, 3),
+      ];
+    }
+    case "hosting_capacity": {
+      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      return [
+        `Hosting capacity at ${String(body.bus_id ?? "target bus")}: ${fmt(body.hosting_mw, 3)} MW additional PV (existing ${fmt(body.existing_pv_mw, 3)} MW · ${fmt(body.hours, 0)} h horizon).`,
+        body.binding_element ? `Binding element: ${String(body.binding_element)}.` : "No element at its limit in the final feasible solve.",
+        ...notes.slice(0, 3),
+      ];
+    }
     default:
       return ["Completed — see table / JSON below."];
   }
@@ -466,7 +598,7 @@ function toRows(value: unknown): Record<string, unknown>[] | null {
 /** Pick the first tabular array in a study payload for display. */
 export function extractTable(payload: unknown): AnalysisTable | null {
   const body = rec(payload);
-  for (const key of ["rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu"]) {
+  for (const key of ["rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu", "per_order"]) {
     const rows = toRows(body[key]);
     if (!rows) continue;
     const columns: string[] = [];
