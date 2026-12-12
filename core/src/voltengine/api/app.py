@@ -22,6 +22,7 @@ from voltengine.solvers.studies import run_load_flow, run_short_circuit
 from voltengine.reporting import generate_bom, render_compliance_report, render_compliance_pdf
 from voltengine.checks.model_check import check_model
 from voltengine.checks.arc_flash import arc_flash_at_buses
+from voltengine.checks.tcc import coordination_report
 from voltengine.checks.harmonics import harmonic_scan
 from voltengine.checks.motor_start import motor_starting_at_bus
 from voltengine.reporting.duty import breaker_duty_table
@@ -439,6 +440,31 @@ def arc_flash(payload: dict) -> dict:
         default_time_s=float(payload.get("default_time_s", 0.2)),
     )
     return {"rows": rows}
+
+
+@app.post("/checks/tcc")
+def tcc_coordination(payload: dict) -> dict:
+    """TCC coordination report: relay operating times, CTI pair margins, curves.
+
+    Fault currents come from `fault_currents_a` ({bus_id: amps}) when supplied;
+    otherwise a 3-phase short-circuit run provides Ik'' per bus.
+    """
+    grid = _parse_grid(payload)
+    fault_currents_a = payload.get("fault_currents_a")
+    if not fault_currents_a:
+        sc = run_short_circuit(
+            grid,
+            fault="3ph",
+            case=payload.get("case", "max"),
+            standard=payload.get("standard"),
+        )
+        if not sc.converged:
+            raise HTTPException(status_code=400, detail={"errors": sc.messages})
+        fault_currents_a = {
+            bus_id: row.ikss_ka * 1000.0 for bus_id, row in (sc.short_circuit or {}).items()
+        }
+    fault_currents_a = {str(k): float(v) for k, v in dict(fault_currents_a).items()}
+    return coordination_report(grid, fault_currents_a)
 
 
 @app.post("/report/duty")

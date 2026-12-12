@@ -13,3 +13,5 @@ binaries/
 *.log
 .env
 *.tsbuildinfo
+
+apps/web/test-results/

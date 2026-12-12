@@ -214,6 +214,29 @@ export type Y2 = number;
  * Free-text diagram annotations pinned to canvas coordinates
  */
 export type Annotations = Annotation[];
+export type Id13 = string;
+export type Name11 = string;
+export type Bus8 = string;
+export type CtPrimaryA = number;
+export type CtSecondaryA = number;
+export type Curve = string;
+/**
+ * Primary-referred pickup current (A)
+ */
+export type PickupA = number;
+export type Tms = number;
+/**
+ * Overcurrent relays for TCC coordination (protection model, A2)
+ */
+export type Relays = Relay[];
+export type Id14 = string;
+export type UpstreamRelay = string;
+export type DownstreamRelay = string;
+export type RequiredCtiS = number;
+/**
+ * Upstream/downstream relay pairs checked for CTI margin
+ */
+export type CoordinationPairs = CoordinationPair[];
 export type Study = "load_flow" | "short_circuit";
 export type Converged = boolean;
 export type Solver = string;
@@ -270,6 +293,8 @@ export interface VoltGridV10 {
   shunts?: Shunts;
   switches?: Switches;
   annotations?: Annotations;
+  relays?: Relays;
+  coordination_pairs?: CoordinationPairs;
   results?: Results;
 }
 export interface PackRef {
@@ -522,6 +547,33 @@ export interface Annotation {
   text?: Text;
   x?: X2;
   y?: Y2;
+}
+/**
+ * Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).
+ *
+ * ``pickup_a`` is the primary-referred pickup current in amperes (i.e. the
+ * setting seen on the primary side). ``tms`` is the time multiplier setting
+ * for inverse-time curves, or the definite time delay in seconds for
+ * ``definitive_time`` curves.
+ */
+export interface Relay {
+  id: Id13;
+  name?: Name11;
+  bus: Bus8;
+  ct_primary_a?: CtPrimaryA;
+  ct_secondary_a?: CtSecondaryA;
+  curve?: Curve;
+  pickup_a?: PickupA;
+  tms?: Tms;
+}
+/**
+ * Upstream/downstream relay pair checked for a minimum CTI margin.
+ */
+export interface CoordinationPair {
+  id: Id14;
+  upstream_relay: UpstreamRelay;
+  downstream_relay: DownstreamRelay;
+  required_cti_s?: RequiredCtiS;
 }
 /**
  * Last results per study name

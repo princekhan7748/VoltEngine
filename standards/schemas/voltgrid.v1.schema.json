@@ -188,6 +188,46 @@
       "title": "BusResult",
       "type": "object"
     },
+    "CoordinationPair": {
+      "additionalProperties": false,
+      "description": "Upstream/downstream relay pair checked for a minimum CTI margin.",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "upstream_relay": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Upstream Relay",
+          "type": "string"
+        },
+        "downstream_relay": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Downstream Relay",
+          "type": "string"
+        },
+        "required_cti_s": {
+          "default": 0.3,
+          "exclusiveMinimum": 0,
+          "title": "Required Cti S",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "upstream_relay",
+        "downstream_relay"
+      ],
+      "title": "CoordinationPair",
+      "type": "object"
+    },
     "EdgeLayout": {
       "additionalProperties": false,
       "description": "Routing of a two-terminal element between its buses.",
@@ -837,6 +877,67 @@
         "y"
       ],
       "title": "Point",
+      "type": "object"
+    },
+    "Relay": {
+      "additionalProperties": false,
+      "description": "Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).\n\n``pickup_a`` is the primary-referred pickup current in amperes (i.e. the\nsetting seen on the primary side). ``tms`` is the time multiplier setting\nfor inverse-time curves, or the definite time delay in seconds for\n``definitive_time`` curves.",
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "bus": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:-]+$",
+          "title": "Bus",
+          "type": "string"
+        },
+        "ct_primary_a": {
+          "default": 100.0,
+          "exclusiveMinimum": 0,
+          "title": "Ct Primary A",
+          "type": "number"
+        },
+        "ct_secondary_a": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "title": "Ct Secondary A",
+          "type": "number"
+        },
+        "curve": {
+          "default": "iec_standard_inverse",
+          "title": "Curve",
+          "type": "string"
+        },
+        "pickup_a": {
+          "default": 100.0,
+          "description": "Primary-referred pickup current (A)",
+          "exclusiveMinimum": 0,
+          "title": "Pickup A",
+          "type": "number"
+        },
+        "tms": {
+          "default": 0.5,
+          "exclusiveMinimum": 0,
+          "title": "Tms",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "bus"
+      ],
+      "title": "Relay",
       "type": "object"
     },
     "ShortCircuitBusResult": {
@@ -1802,6 +1903,22 @@
         "$ref": "#/$defs/Annotation"
       },
       "title": "Annotations",
+      "type": "array"
+    },
+    "relays": {
+      "description": "Overcurrent relays for TCC coordination (protection model, A2)",
+      "items": {
+        "$ref": "#/$defs/Relay"
+      },
+      "title": "Relays",
+      "type": "array"
+    },
+    "coordination_pairs": {
+      "description": "Upstream/downstream relay pairs checked for CTI margin",
+      "items": {
+        "$ref": "#/$defs/CoordinationPair"
+      },
+      "title": "Coordination Pairs",
       "type": "array"
     },
     "results": {

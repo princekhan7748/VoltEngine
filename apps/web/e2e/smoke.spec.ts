@@ -99,6 +99,30 @@ test("home view loads a benchmark (P1 regression path)", async ({ page }) => {
   await expect(page.locator(".react-flow__node").first()).toBeVisible();
 });
 
+test("TCC tab: add relays + pair, run coordination, PASS verdict renders", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator(".drawer-tabs button", { hasText: "TCC" }).click();
+  await expect(page.locator(".tcc-wrap")).toBeVisible();
+
+  const form = page.locator(".tcc-form").first();
+  // Downstream (fast, sensitive) then upstream (slow, secure).
+  await form.getByLabel(/Pickup/).fill("100");
+  await form.getByLabel(/TMS/).fill("0.2");
+  await form.locator("button", { hasText: "Add relay" }).click();
+  await expect(page.locator(".tcc-relay-row")).toHaveCount(1);
+  await form.getByLabel(/Pickup/).fill("200");
+  await form.getByLabel(/TMS/).fill("1");
+  await form.locator("button", { hasText: "Add relay" }).click();
+  await expect(page.locator(".tcc-relay-row")).toHaveCount(2);
+
+  await page.locator(".tcc-form").nth(1).locator("button", { hasText: "Add pair" }).click();
+  await expect(page.locator(".tcc-pair-chip")).toContainText("relay-1 → relay-2");
+
+  await page.locator(".tcc-head button", { hasText: "Run coordination" }).click();
+  await expect(page.locator(".tcc-plot path")).toHaveCount(2, { timeout: 60_000 });
+  await expect(page.locator(".tcc-table-wrap")).toContainText("PASS");
+});
+
 test("theme toggle persists to dark mode", async ({ page }) => {
   await gotoApp(page);
   await page.locator(".statusbar .mini-button").click();

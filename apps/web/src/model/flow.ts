@@ -329,6 +329,8 @@ export function nextId(grid: Grid, prefix: string): string {
     ...(grid.shunts ?? []),
     ...(grid.switches ?? []),
     ...(grid.annotations ?? []),
+    ...(grid.relays ?? []),
+    ...(grid.coordination_pairs ?? []),
   ].map((item) => item.id);
   let index = 1;
   while (ids.includes(`${prefix}-${index}`)) index += 1;

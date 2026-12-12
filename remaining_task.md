@@ -1,0 +1,249 @@
+# VoltEngine — Remaining Tasks
+
+> Working gap list derived from the PRD, roadmap, PSS/E benchmark and a live audit of the packaged desktop app.
+> **Last updated:** 2026-12-12 · **Baseline:** `main` @ `1868c2b` (repo: `The-Studio-of-Sadiq/VoltEngine`, pre-alpha `v0.1.0-alpha.1`).
+> **Sources:** `docs/VoltEngine_Execution_Plan_Features_UI-UX_Specification.md` §4, `docs/03_Tech_Stack_and_Components/01_Layer_by_Layer_Feature_Spec.md`, `docs/05_Business_and_Roadmap/02_6Month_Roadmap.md`, `docs/research/psse-feature-benchmark.md`, GitHub issue #1 (closed).
+>
+> **How to use:** mark items `[x]` only with test/release evidence. Keep the status board in `HANDOFF.md` in sync. Do not claim a feature in marketing until its validation item (§7) is also done.
+
+---
+
+## 1. Current state (do not redo)
+
+**Closed in the first pre-alpha release (`v0.1.0-alpha.1`):**
+
+- [x] **P0 — add/select crash.** Two WebView2 feedback loops fixed: position write-back now only from `onNodeDragStop`/`onSelectionDragStop`; selection now from `onNodeClick`/`onEdgeClick` (no `onSelectionChange` feedback). Added `ErrorBoundary` recovery panel. `1fc34e5`. Verified: add bus/load/transformer/note, select, drag, load benchmark — zero exceptions.
+- [x] **P1 — benchmark 500 in packaged sidecar.** `benchmarks.py` now sets `_cases.pp_dir = pandapower.pp_dir` (PyInstaller `pandapower.__init__` path bug). `build-sidecar.ps1` smoke-tests all four benchmarks. `1fc34e5`. Bundled `/benchmarks/ieee9` → 200.
+- [x] **P2/P3 — mini-map, frequency duplication, elapsed rounding, truthful Saved state.** `d278044`, with tests.
+- [x] Sidecar rebuilt (132.91 MiB) and NSIS installer rebuilt (135.5 MiB); installer attached to the GitHub prerelease.
+- [x] Core **147 passed**, web **32 passed**, web lint/build pass.
+- [x] Repo transferred to `The-Studio-of-Sadiq/VoltEngine`; release history now lives there. Issue #1 closed.
+
+**Audit context:** this repo has a credible deterministic core and a modern UI, but it is **not yet an ETAP/PSS®E peer**. The work below is about closing depth, workflow, validation and release maturity — not about adding more screening-level engines.
+
+---
+
+## 2. PRD MVP scorecard (18 bullets in the spec table)
+
+Legend: `[x]` done · `[~]` partial · `[ ]` missing.
+
+| # | Layer / MVP requirement | Status | Evidence / remaining gap |
+|---|---|---|---|
+| 1 | `.volt` project directory format (scenarios, packs) | [ ] | Single `.volt.json` file only. |
+| 2 | Multi-tab workspace: SLD, Data Grid, TCC, Terminal | [~] | SLD + Data + Results/Problems/Console/Studies exist; no TCC view, Console is an app log not a Python terminal. |
+| 3 | Git branch, commit, visual JSON parameter diff | [~] | init/commit/status/log only; no branches, no diff viewer. |
+| 4 | Standards Pack Manager install/switch from repo | [~] | Local 3-pack switch works; no install/update/validate-from-repo flow. |
+| 5 | Global `Ctrl+K` command palette | [x] | Implemented. |
+| 6 | 100% offline desktop runtime | [x] | Tauri + local sidecar; no network dependency. |
+| 7 | Switchable IEC 60617 / IEEE 315 symbol libraries (2W/3W, motors, breakers, BESS…) | [~] | One custom IEC-style set; no standard switcher, no 3W transformer, no motor/CT/PT/fuse elements. |
+| 8 | Orthogonal snap-to-port routing + live connectivity validation | [~] | Handles + smooth-step edges + grid snap; no orthogonal routing rule or topology validation. |
+| 9 | Live result badges (p.u., %, kA) | [x] | Verified on canvas. |
+| 10 | SVG / PDF vector SLD exports | [ ] | Compliance PDF exists, but no SLD vector export. |
+| 11 | Balanced AC/DC Newton-Raphson load flow | [~] | AC only; no DC load flow. |
+| 12 | IEC 60909 + ANSI short circuit + breaker interrupting duty | [~] | IEC validated; ANSI is a symmetrical-duty approximation; duty table exists. |
+| 13 | Automated cable sizing + voltage-drop checks | [~] | Voltage-drop/thermal rules exist; no automatic cable selection/upsizing. |
+| 14 | Zero-reentry BOM, multi-currency (USD/EUR/GBP/INR/BDT/AED), Excel/CSV | [~] | USD/EUR/BDT; BOM is JSON; XLSX is results-only, no BOM workbook/CSV. |
+| 15 | Compliance reports from active pack templates | [x] | HTML + PDF for IEC/ANSI/BNBC (xhtml2pdf, not WeasyPrint). |
+| 16 | Global IEC/ANSI baseline catalog, extensible via pack JSON, runtime validation | [~] | JSON catalogs (52 cables/16 transformers/15 breakers in IEC pack); no SQLite, no browse/search UI. |
+| 17 | Multi-language fault/overload/non-convergence explainer | [ ] | No LLM backend or chat panel. |
+| 18 | Prompt-to-substation SLD generation with verification loop | [ ] | MCP tools only; no LangGraph/agent. |
+
+**Score:** 4 done · 10 partial · 4 missing. The MVP is roughly half-built.
+
+---
+
+## 3. Remaining MVP work
+
+### A. Protection & safety (highest commercial value)
+
+- [~] **A1. TCC engine + coordination.** IEC 60255 + IEEE C37.112 curves, relay/fuse/MCCB, log-log plot, pickup/TMS sliders, CTI ≥ 0.30 s check. Acceptance: worked coordination example matches hand calc; UI renders and flags failures. — Relay curves + coordination done (session 7): `checks/tcc.py`, `POST /checks/tcc`, web TCC tab; IEC SI M=10 TMS=0.5 ≈ 1.485 s hand calc in `core/tests/test_tcc.py`; E2E PASS verdict renders. Fuse/MCCB curve data still missing (see F3). Simplification documented in code: downstream-bus fault current assumed through both relays.
+- [x] **A2. Protection model in VoltGrid.** Additive schema for relays, CT ratios, curves, settings, coordination pairs; regenerate JSON schema/TS types; migration tests for old files. — Done (session 7): `Relay`/`CoordinationPair` on VoltGrid, schema+TS regenerated, unknown-bus refs rejected, backward-compat tests pass.
+- [ ] **A3. IEEE 1584-2018 arc flash.** Electrode configuration, gap, working distance, arcing current, incident energy, boundary, PPE category, labels. Replace or edition-switch the current **2002 screening** implementation (`checks/arc_flash.py`). Do not claim 2018 until validated.
+- [ ] **A4. Arc-flash warning sticker generator** (PDF/SVG) for switchgear.
+- [ ] **A5. Automatic cable sizing.** Ampacity + voltage drop + SC withstand, propose next size, apply with diff/undo.
+- [ ] **A6. ANSI C37.010 decrement/interrupting duty** and remove the "approximation only" limitation; validate against a worked example.
+- [ ] **A7. Earthing/ground-grid check** (BNBC 1 Ω context) if in scope for target customers.
+
+### B. IDE / project workflow
+
+- [ ] **B1. `.volt` project directory format** (`project.json`, scenarios, pack pin, reports) with single-file compatibility.
+- [ ] **B2. Project explorer** in the left sidebar (files/scenarios/packs), not just one implicit file.
+- [ ] **B3. Git branch + visual diff viewer** (parameter-level diff, canvas highlight of changed elements, commit from UI).
+- [ ] **B4. Pack manager install/update** from `voltengine-standards` repo with validation, version pinning and rollback.
+- [~] **B5. TCC tab + Python/script terminal** in the workspace drawer. — TCC tab done (session 7); Python/script terminal still missing.
+- [ ] **B6. Multi-tab workspace** — open multiple grids/scenarios side by side.
+- [ ] **B7. Project-level search** and command-palette actions for the new workflow.
+
+### C. SLD / canvas
+
+- [ ] **C1. IEEE Std 315 symbol set + IEC/IEEE switcher.**
+- [ ] **C2. Missing equipment graphics:** 3-winding transformer, motor, CT/PT, fuse, disconnect, busbar variants.
+- [ ] **C3. Orthogonal snap-to-port routing + connectivity/topology validation** (dangling bus, island warning, open breaker).
+- [ ] **C4. SVG / PDF SLD vector export** (theme-aware, optional result overlays, print layout).
+- [ ] **C5. DXF import/export** via `ezdxf` (Phase 2, but needed for MEP handoff).
+- [ ] **C6. ELK.js auto-layout** for imported PSS/E RAW; current custom layout is only a placeholder comparison.
+- [ ] **C7. Large-network canvas performance** — viewport culling/virtualization, 1k+ node target.
+
+### D. Analysis depth
+
+- [ ] **D1. DC load flow.**
+- [ ] **D2. OpenDSS 3-phase unbalanced power flow** + IEEE 519 harmonic compliance (current harmonics is a screening scan).
+- [ ] **D3. PyPSA 8760-hour DER/BESS techno-economic optimization + hosting capacity.**
+- [ ] **D4. ANDES RMS transient stability** with saved event scenarios (fault/clear/trip), plots, GPL isolation. Current dynamics = classical swing only.
+- [ ] **D5. Sensitivity analysis** (dV/dQ, flow sensitivities) from the Jacobian.
+- [ ] **D6. N-1-1 / corrective actions / security-constrained OPF.** Current N-1 and OPF are basic.
+- [ ] **D7. Line-constants calculator** (tower/cable geometry → R/X/B).
+- [ ] **D8. RAW export + CGMES import** (RAW import exists).
+
+### E. BOM / reporting
+
+- [ ] **E1. Currency completeness:** GBP, INR, AED with per-pack rate tables and a currency selector.
+- [ ] **E2. Editable rate cards** persisted per project/pack (no more constants).
+- [ ] **E3. BOM XLSX/CSV export** with grouped cable schedule and switchgear quantities.
+- [ ] **E4. Compliance dashboard** loading pass/fail checks from `rules.yaml` with one-click report.
+- [ ] **E5. Report contents:** SLD image, LF, SC, cable schedule, arc-flash labels; DOCX export.
+- [ ] **E6. Regional filing templates** (BNBC/RAJUK/DPDC/DESCO first; EU/CEA/GCC later).
+- [ ] **E7. BOM coverage** for every element; explicit unknown/uncosted warnings.
+
+### F. Equipment arsenal
+
+- [ ] **F1. Catalog storage decision:** implement the PRD's SQLite catalog or formally amend the PRD to JSON packs; add browse/search UI and runtime Pydantic validation.
+- [ ] **F2. Manufacturer presets:** Energypac, Adex, Walton, ABB, Schneider, Siemens, Havells, Sungrow, Huawei.
+- [ ] **F3. Relay/fuse/MCCB tripping-curve data + engine** (data-only today).
+- [ ] **F4. Custom/private library import-export** (JSON/CSV), team catalogs.
+- [ ] **F5. Datasheet attachments** per component.
+- [ ] **F6. Catalog breadth and verification** (audit values, add missing ranges).
+
+### G. AI copilot (MCP exists; the agent does not)
+
+- [ ] **G1. LLM backend + chat panel** (LiteLLM / Ollama / vLLM / BYOK; offline option).
+- [ ] **G2. Neuro-symbolic explainer** for non-convergence, overloads and voltage drop (English + Bangla) using solver logs + graph.
+- [ ] **G3. Prompt-to-topology generator** with RAG + pandapower convergence check before canvas insertion.
+- [ ] **G4. Auto-fix/sizing agent** with diff preview and explicit apply.
+- [ ] **G5. Natural-language report narrator.**
+- [ ] **G6. Per-pack RAG corpus + citations.**
+- [ ] **G7. Expand MCP tools** to add/edit components, search the library, manage scenarios.
+
+### H. Platform, release & QA
+
+- [ ] **H1. Cross-platform sidecar + desktop builds** (macOS, Linux) and CI matrix.
+- [ ] **H2. Code-signed installer + auto-update + versioning.**
+- [ ] **H3. Crash reporting** (opt-in) and error-boundary telemetry.
+- [~] **H4. E2E release gate** (WebView2/Playwright): add/select/drag/delete, save/open, benchmark load, each study, BOM/report export. This would have caught P0. — Partial (`f4e2f52`): Playwright against real API + built preview; 7 tests + TCC test = 8 passed (add/select/drag/delete/undo, annotation, load flow, benchmark, theme). Save/open, per-study and export coverage still missing — extend when touching those flows.
+- [ ] **H5. Performance/scale tests** (15/100/1k buses, study runtime, UI responsiveness).
+- [ ] **H6. Accessibility audit** (WCAG, keyboard-only canvas, screen reader).
+- [ ] **H7. UI localization** (English/Bangla strings, not just pack locales).
+- [ ] **H8. Docs/tutorials/sample projects/onboarding.**
+- [ ] **H9. Human pass on installer wizard and native Open/Save dialogs.**
+- [ ] **H10. Security hardening:** local API auth token, stricter file/MCP trust boundaries.
+
+---
+
+## 4. Phase 2 items (months 7–24) — mostly still ahead
+
+The repo has screening-grade experiments in several Phase 2 areas; none meet the spec.
+
+| Phase 2 requirement | Current state |
+|---|---|
+| Yjs real-time collaboration, RBAC, on-prem containers | Missing |
+| IEC 61970 CGMES import, ELK layout, full node-breaker switching | Missing (custom auto-layout only) |
+| AutoCAD `.dxf` round-trip | Missing |
+| OpenDSS unbalanced PF + IEEE 519 harmonics | Screening harmonic scan only |
+| PyPSA 8,760 h + BESS techno-economic optimization | Missing (time series = load scaling snapshots) |
+| IEEE 1584-2018 arc flash + NFPA 70E labels | 2002 screening estimate only |
+| IEC 60255 / IEEE C37.112 TCC + LP coordination | Missing |
+| ANDES RMS transient stability + event scenarios | Classical swing only |
+| Manufacturer relay/fuse/MCCB curve library | Data stub (`relays_tcc.json`) |
+| PSS/E RAW v35 / CGMES via VeraGridEngine | RAW import only |
+| AI optimization, relay setting assistant, audit narrative, local LLM | Missing |
+| Regional packs (EU ENTSO-E, India CEA, BNBC/SREDA/RSC, GCC DEWA/SEC) | IEC/ANSI/BNBC only |
+
+---
+
+## 5. Six-month roadmap status
+
+| Month | Status | Remaining |
+|---|---|---|
+| 1 — schema + solver bridge + IEEE/RAW import | Done | Oracle validation (§7) |
+| 2 — Tauri shell, SLD canvas, badges, Git | Mostly done | Project folder/explorer, Git branch/diff, pack install |
+| 3 — equipment arsenal, VD + breaker checks | Partial | Catalog UI, SQLite decision, automatic cable sizing |
+| 4 — AI assistant (LangGraph/MCP explainer, prompt→SLD) | Not done | G1–G7 |
+| 5 — BOM, cost estimator, compliance reports | Partial | Currencies, editable rates, BOM Excel/CSV, dashboard |
+| 6 — closed beta + field testing | Not started | Beta program, real RMG/solar audits, feedback loop |
+
+---
+
+## 6. Recently closed defects (issue #1) — keep as regression checks
+
+- [x] **J1. Mini-map rendered empty** — fixed in `d278044` (node dimensions).
+- [x] **J2. Frequency duplicated** in the status bar — fixed in `d278044`.
+- [x] **J3. Raw float study time** — fixed in `d278044`.
+- [x] **J4. False "Saved"** after a study — fixed in `d278044`.
+- [x] **J5. P0/P1 fixes committed** (`1fc34e5`) and issue #1 closed.
+- [x] **J6. `HANDOFF.md` updated** with fixes, tests and the pre-alpha release.
+
+Add these four UI cases to the E2E regression suite (H4) so they stay fixed.
+
+---
+
+## 7. Validation & trust (blocking for any "head-on" claim)
+
+- [ ] **V1. PSS/E oracle harness:** run a corpus of RAW cases through both PSS/E 36.7 and VoltEngine; compare bus V/angle, branch flows, SC duties; store tolerances and diffs.
+- [ ] **V2. ETAP worked examples** for LF, SC, TCC, arc flash (the owner has access to reference material).
+- [ ] **V3. Independent formula review** of arc flash, protection and ANSI C37 implementations.
+- [ ] **V4. Numerical regression corpus** in CI (benchmarks + hand calcs + golden files).
+- [ ] **V5. Confirm BNBC substation threshold** (50 kW text vs 80 kW notification) with the DISCO.
+- [ ] **V6. Pack data audit:** cable/transformer/breaker/relay values and units (33 kV cables already recomputed once).
+
+---
+
+## 8. What "head-on with ETAP/PSS®E" would require
+
+Do **not** use that positioning until all of these are true:
+
+- [ ] Validated numerical parity on a public/owned corpus for the studies you claim.
+- [ ] Protection coordination (TCC) and IEEE 1584-2018 arc flash with labels — no screening caveat.
+- [ ] Cable/breaker auto-sizing and a deliverable-grade cable schedule.
+- [ ] Project workflow: directories, scenarios, branch/diff, pack lifecycle.
+- [ ] Regional compliance pack depth and manufacturer equipment libraries.
+- [ ] Performance at utility scale (PSS/E: 10k–100k buses) and large distribution feeders (CYME class).
+- [ ] Cross-platform, signed installers, auto-update, crash reporting, support/SLA, training material.
+- [ ] Unbalanced distribution flow, 8760/PyPSA, RMS/EMT dynamics, CGMES/RAW export, scripting parity.
+- [ ] A release QA gate (E2E) that makes white-screen regressions impossible to ship.
+
+**Realistic current position:** a strong niche product for small/medium industrial LV/MV and Bangladesh/South Asia compliance — roughly **50–60 % of the target MVP**, and **20–30 % of full ETAP-scope depth**. It can win on UX, price, offline operation, open-core/MCP and the BOM→compliance workflow; it cannot yet win a head-to-head feature/validation bake-off.
+
+---
+
+## 9. Suggested order (next work units)
+
+1. **Stabilize the wedge:** add the E2E release gate (H4) and a performance baseline; keep P0/P1/P2/P3 as regression checks.
+2. **Make deliverables trustworthy:** TCC + coordination (A1/A2), arc flash 2018 (A3), auto cable sizing (A5), BOM currency/export (E1–E3).
+3. **Make it a project tool:** `.volt` directory (B1), explorer (B2), Git diff (B3), pack install (B4), SLD export (C4).
+4. **Validate:** PSS/E/ETAP oracle harness (V1–V2), CI regression corpus (V4).
+5. **Then differentiate:** AI explainer + prompt-to-topology (G1–G3), OpenDSS/PyPSA (D2/D3), RMS (D4).
+6. **Then scale:** cross-platform, signing/auto-update, performance, localization, support.
+
+---
+
+## 10. Verification commands
+
+```powershell
+# Core
+.venv\Scripts\python -m pytest core -q -p no:cacheprovider
+
+# Web
+cd apps\web; npm run lint; npm test -- --run; npm run build
+
+# Sidecar (runs load-flow + all four benchmarks smoke tests)
+cd apps\desktop; npm run sidecar
+
+# Desktop release + NSIS installer
+cd apps\desktop; npm run build
+
+# Release checks
+apps\desktop\src-tauri\target\release\voltengine.exe
+apps\desktop\src-tauri\target\release\bundle\nsis\VoltEngine_0.1.0_x64-setup.exe
+```
+
+Keep `HANDOFF.md` §6/§8 and this file updated when items land.

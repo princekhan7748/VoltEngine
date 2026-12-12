@@ -12,10 +12,12 @@ import {
 } from "./model/flow";
 import type {
   Bus,
+  CoordinationPair,
   ExternalGrid,
   Generator,
   Line,
   Load,
+  Relay,
   Shunt,
   StaticGenerator,
   Storage,
@@ -32,6 +34,13 @@ import {
   type PackInfo,
 } from "./model/packs";
 import { MCP_TOOLS, type McpToolAction } from "./model/tools";
+import {
+  curveDomains,
+  curvePath,
+  RELAY_CURVES,
+  TCC_PLOT_COLORS,
+  type TccReport,
+} from "./model/tcc";
 import {
   buildStudyRequest,
   extractTable,
@@ -294,7 +303,7 @@ function App() {
   const [apiBase, setApiBase] = useState<string | null>(null);
   const [solverStatus, setSolverStatus] = useState<"starting" | "ready" | "offline">("starting");
   const [busy, setBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console" | "Studies" | "Data">("Results");
+  const [activeTab, setActiveTab] = useState<"Results" | "Problems" | "Console" | "Studies" | "TCC" | "Data">("Results");
   const [commandOpen, setCommandOpen] = useState(false);
   const [sortKey, setSortKey] = useState("id");
   const [sortAscending, setSortAscending] = useState(true);
@@ -307,6 +316,16 @@ function App() {
   const [targetBusId, setTargetBusId] = useState("");
   const [motorKva, setMotorKva] = useState("100");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [tccReport, setTccReport] = useState<TccReport | null>(null);
+  const [tccBusy, setTccBusy] = useState(false);
+  const [relayBus, setRelayBus] = useState("");
+  const [relayPickup, setRelayPickup] = useState("200");
+  const [relayCt, setRelayCt] = useState("400");
+  const [relayCurve, setRelayCurve] = useState("iec_standard_inverse");
+  const [relayTms, setRelayTms] = useState("0.5");
+  const [pairUpstream, setPairUpstream] = useState("");
+  const [pairDownstream, setPairDownstream] = useState("");
+  const [pairCti, setPairCti] = useState("0.3");
   const [modeTab, setModeTab] = useState<"home" | "sld" | "annotations">("sld");
   const [windowMaximized, setWindowMaximized] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -328,6 +347,7 @@ function App() {
     ? (grid.annotations ?? []).find((item) => item.id === selectedId) ?? null
     : null;
   const elapsedLabel = results?.elapsed_ms != null ? `${Math.round(results.elapsed_ms)} ms` : "—";
+  const tccDomains = tccReport ? curveDomains(tccReport) : null;
   const annotationsMode = modeTab === "annotations";
 
   useEffect(() => {
@@ -630,6 +650,108 @@ function App() {
       setBusy(false);
     }
   }, [currentFileName, currentFilePath, faultCase, faultType, grid, log, motorKva, replaceGrid, resolveApiBase, resolvedTargetBusId]);
+
+  const relays = grid.relays ?? [];
+  const coordinationPairs = grid.coordination_pairs ?? [];
+
+  const addRelay = useCallback(() => {
+    const bus = relayBus || busChoices[0] || "";
+    if (!bus) {
+      log("error", "Add a busbar before adding a relay.");
+      return;
+    }
+    const id = nextId(grid, "relay");
+    const relay: Relay = {
+      id,
+      name: id,
+      bus,
+      ct_primary_a: Number(relayCt) || 400,
+      ct_secondary_a: 5,
+      curve: relayCurve,
+      pickup_a: Number(relayPickup) || 200,
+      tms: Number(relayTms) || 0.5,
+    };
+    updateGrid((model) => ({ ...model, relays: [...(model.relays ?? []), relay] }));
+    setTccReport(null);
+    log("info", `Relay ${id} added at ${bus} (pickup ${relay.pickup_a} A, TMS ${relay.tms}).`);
+  }, [busChoices, grid, log, relayBus, relayCt, relayCurve, relayPickup, relayTms, updateGrid]);
+
+  const updateRelay = useCallback((relayId: string, patch: Partial<Relay>) => {
+    updateGrid((model) => ({
+      ...model,
+      relays: (model.relays ?? []).map((item) => (item.id === relayId ? { ...item, ...patch } : item)),
+    }));
+    setTccReport(null);
+  }, [updateGrid]);
+
+  const removeRelay = useCallback((relayId: string) => {
+    updateGrid((model) => ({
+      ...model,
+      relays: (model.relays ?? []).filter((item) => item.id !== relayId),
+      coordination_pairs: (model.coordination_pairs ?? []).filter(
+        (pair) => pair.upstream_relay !== relayId && pair.downstream_relay !== relayId,
+      ),
+    }));
+    setTccReport(null);
+  }, [updateGrid]);
+
+  const addCoordinationPair = useCallback(() => {
+    const upstream = pairUpstream || relays[relays.length - 1]?.id || "";
+    const downstream = pairDownstream || relays[0]?.id || "";
+    if (!upstream || !downstream) {
+      log("error", "Add at least two relays before creating a coordination pair.");
+      return;
+    }
+    if (upstream === downstream) {
+      log("error", "Upstream and downstream relays must differ.");
+      return;
+    }
+    const id = nextId(grid, "pair");
+    const pair: CoordinationPair = {
+      id,
+      upstream_relay: upstream,
+      downstream_relay: downstream,
+      required_cti_s: Number(pairCti) || 0.3,
+    };
+    updateGrid((model) => ({ ...model, coordination_pairs: [...(model.coordination_pairs ?? []), pair] }));
+    setTccReport(null);
+    log("info", `Coordination pair ${id}: ${downstream} → ${upstream} (CTI ≥ ${pair.required_cti_s} s).`);
+  }, [grid, log, pairCti, pairDownstream, pairUpstream, relays, updateGrid]);
+
+  const removeCoordinationPair = useCallback((pairId: string) => {
+    updateGrid((model) => ({
+      ...model,
+      coordination_pairs: (model.coordination_pairs ?? []).filter((item) => item.id !== pairId),
+    }));
+    setTccReport(null);
+  }, [updateGrid]);
+
+  const runTcc = useCallback(async () => {
+    setTccBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/checks/tcc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(errorDetail(payload, `HTTP ${response.status}`));
+      const report = payload as TccReport;
+      setTccReport(report);
+      const failing = report.pairs.filter((pair) => !pair.pass).length;
+      log(
+        report.all_pairs_pass ? "success" : "error",
+        report.pairs.length
+          ? `TCC coordination ${report.all_pairs_pass ? "passes" : `fails (${failing} of ${report.pairs.length} pairs)`}.`
+          : "TCC curves computed (no coordination pairs defined).",
+      );
+    } catch (error) {
+      log("error", `TCC coordination failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setTccBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
 
   const exportXlsx = useCallback(async () => {
     setBusy(true);
@@ -1312,7 +1434,7 @@ function App() {
         </aside>
       </div>
       <section className="bottom-drawer">
-        <div className="drawer-tabs">{(["Results", "Problems", "Console", "Studies", "Data"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}{tab === "Studies" && analysis && <span className="tab-count study-dot">●</span>}</button>)}
+        <div className="drawer-tabs">{(["Results", "Problems", "Console", "Studies", "TCC", "Data"] as const).map((tab) => <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>{tab}{tab === "Problems" && violations.length > 0 && <span className="tab-count">{violations.length}</span>}{tab === "Studies" && analysis && <span className="tab-count study-dot">●</span>}{tab === "TCC" && tccReport && !tccReport.all_pairs_pass && <span className="tab-count">!</span>}</button>)}
           <span className={`study-status ${results?.converged ? "good" : results ? "bad" : ""}`}>{results ? `${resultKind === "load_flow" ? "Load flow" : "Short circuit"} ${results.converged ? "converged" : "not converged"} · ${elapsedLabel}` : "No study results"}</span>
           {results && (results.pack_id || results.pack_version) && <span className="study-pack">{[results.pack_id, results.pack_version].filter(Boolean).join(" · ")}</span>}
         </div>
@@ -1335,6 +1457,71 @@ function App() {
                 <details className="analysis-json"><summary>Raw JSON</summary><pre>{JSON.stringify(analysis.payload, null, 2)}</pre></details>
               </div>
             : <div className="drawer-empty">Run an advanced study from the left panel (or MCP Tools) — contingency, time series, OPF, PV/QV, dynamics, harmonics, motor starting, arc flash and breaker duty land here.</div>)}
+          {activeTab === "TCC" && <div className="tcc-wrap">
+            <div className="tcc-head">
+              <div>
+                <b>Time–current coordination</b>
+                <span>IEC 60255 / IEEE C37.112 inverse-time curves. Each pair is checked at the downstream relay bus fault current (assumed to flow through both relays); a relay does not trip at or below pickup.</span>
+              </div>
+              <button className="toolbar-btn accent-outline" disabled={tccBusy || relays.length === 0} onClick={() => void runTcc()}>{tccBusy ? "Running…" : "Run coordination"}</button>
+            </div>
+            <div className="tcc-form">
+              <label><span>Bus</span><select value={relayBus || busChoices[0] || ""} onChange={(event) => setRelayBus(event.target.value)}>{busChoices.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
+              <label><span>CT primary (A)</span><input type="number" step="any" min="1" value={relayCt} onChange={(event) => setRelayCt(event.target.value)} /></label>
+              <label><span>Pickup (A)</span><input type="number" step="any" min="1" value={relayPickup} onChange={(event) => setRelayPickup(event.target.value)} /></label>
+              <label><span>Curve</span><select value={relayCurve} onChange={(event) => setRelayCurve(event.target.value)}>{RELAY_CURVES.map((curve) => <option key={curve.id} value={curve.id}>{curve.label}</option>)}</select></label>
+              <label><span>TMS</span><input type="number" step="0.05" min="0.05" value={relayTms} onChange={(event) => setRelayTms(event.target.value)} /></label>
+              <button className="toolbar-btn" onClick={addRelay}>Add relay</button>
+            </div>
+            {relays.length === 0
+              ? <div className="drawer-empty">No protection relays yet. Add one per protective device (feeder, transformer LV, MCC incomer…), then pair downstream → upstream devices and run coordination.</div>
+              : <div className="tcc-relays">{relays.map((relay) => (
+                  <div className="tcc-relay-row" key={relay.id}>
+                    <span className="tcc-relay-id mono">{relay.id}</span>
+                    <span className="tcc-relay-bus">{relay.bus}</span>
+                    <select aria-label={`Curve for ${relay.id}`} value={relay.curve ?? "iec_standard_inverse"} onChange={(event) => updateRelay(relay.id, { curve: event.target.value })}>{RELAY_CURVES.map((curve) => <option key={curve.id} value={curve.id}>{curve.label}</option>)}</select>
+                    <label className="tcc-slider"><span>Pickup {relay.pickup_a ?? 200} A</span><input type="range" min={10} max={Math.max(5000, relay.pickup_a ?? 0)} step={10} defaultValue={relay.pickup_a ?? 200} onPointerUp={(event) => updateRelay(relay.id, { pickup_a: Number(event.currentTarget.value) })} onBlur={(event) => updateRelay(relay.id, { pickup_a: Number(event.currentTarget.value) })} /></label>
+                    <label className="tcc-slider"><span>TMS {(relay.tms ?? 0.5).toFixed(2)}</span><input type="range" min={0.05} max={2} step={0.05} defaultValue={relay.tms ?? 0.5} onPointerUp={(event) => updateRelay(relay.id, { tms: Number(event.currentTarget.value) })} onBlur={(event) => updateRelay(relay.id, { tms: Number(event.currentTarget.value) })} /></label>
+                    <button className="mini-button" onClick={() => removeRelay(relay.id)}>Remove</button>
+                  </div>
+                ))}</div>}
+            {relays.length >= 2 && <div className="tcc-form">
+              <label><span>Downstream</span><select value={pairDownstream || relays[0].id} onChange={(event) => setPairDownstream(event.target.value)}>{relays.map((relay) => <option key={relay.id} value={relay.id}>{relay.id}</option>)}</select></label>
+              <label><span>Upstream</span><select value={pairUpstream || relays[relays.length - 1].id} onChange={(event) => setPairUpstream(event.target.value)}>{relays.map((relay) => <option key={relay.id} value={relay.id}>{relay.id}</option>)}</select></label>
+              <label><span>Required CTI (s)</span><input type="number" step="0.05" min="0.05" value={pairCti} onChange={(event) => setPairCti(event.target.value)} /></label>
+              <button className="toolbar-btn" onClick={addCoordinationPair}>Add pair</button>
+            </div>}
+            {coordinationPairs.length > 0 && <div className="tcc-pairs">{coordinationPairs.map((pair) => (
+              <span className="tcc-pair-chip" key={pair.id}>{pair.downstream_relay} → {pair.upstream_relay} · CTI ≥ {pair.required_cti_s ?? 0.3} s <button className="mini-button" onClick={() => removeCoordinationPair(pair.id)}>×</button></span>
+            ))}</div>}
+            {tccReport && tccDomains ? <div className="tcc-result">
+              <svg className="tcc-plot" viewBox="0 0 720 360" role="img" aria-label="Time-current characteristic plot">
+                {Array.from({ length: Math.floor(tccDomains.x.max) - Math.ceil(tccDomains.x.min) + 1 }, (_, i) => Math.ceil(tccDomains.x.min) + i).map((dec) => {
+                  const x = 44 + ((dec - tccDomains.x.min) / (tccDomains.x.max - tccDomains.x.min)) * 632;
+                  const value = Math.pow(10, dec);
+                  return <g key={`x${dec}`}><line x1={x} y1={44} x2={x} y2={316} className="tcc-gridline" /><text x={x} y={336} textAnchor="middle" className="tcc-axis-label">{value >= 1000 ? `${value / 1000}k` : value}</text></g>;
+                })}
+                {Array.from({ length: Math.floor(tccDomains.y.max) - Math.ceil(tccDomains.y.min) + 1 }, (_, i) => Math.ceil(tccDomains.y.min) + i).map((dec) => {
+                  const y = 44 + (1 - (dec - tccDomains.y.min) / (tccDomains.y.max - tccDomains.y.min)) * 272;
+                  const value = Math.pow(10, dec);
+                  return <g key={`y${dec}`}><line x1={44} y1={y} x2={676} y2={y} className="tcc-gridline" /><text x={38} y={y + 4} textAnchor="end" className="tcc-axis-label">{value >= 1000 ? `${value / 1000}k` : value}</text></g>;
+                })}
+                {tccReport.relays.map((row, index) => (
+                  <path key={row.id} d={curvePath(tccReport.curves[row.id] ?? [], tccDomains, 720, 360, 44)} fill="none" stroke={TCC_PLOT_COLORS[index % TCC_PLOT_COLORS.length]} strokeWidth={2} />
+                ))}
+                <text x={360} y={356} textAnchor="middle" className="tcc-axis-title">Fault current (A)</text>
+                <text x={14} y={180} textAnchor="middle" className="tcc-axis-title" transform="rotate(-90 14 180)">Operating time (s)</text>
+              </svg>
+              <div className="tcc-legend">
+                {tccReport.relays.map((row, index) => (
+                  <span key={row.id}><i style={{ background: TCC_PLOT_COLORS[index % TCC_PLOT_COLORS.length] }} /><b>{row.id}</b> {row.name !== row.id ? `(${row.name}) ` : ""}@{row.bus} · pickup {row.pickup_a} A · TMS {row.tms} — {row.fault_current_a != null ? `${Math.round(row.fault_current_a)} A → ${row.operating_time_s != null ? `${row.operating_time_s.toFixed(3)} s` : "no trip (below pickup)"}` : "no fault current"}</span>
+                ))}
+              </div>
+              {tccReport.pairs.length > 0 && <div className="tcc-table-wrap"><table><thead><tr><th>Downstream → Upstream</th><th>Fault bus</th><th>Downstream (s)</th><th>Upstream (s)</th><th>Margin (s)</th><th>Required (s)</th><th>Status</th></tr></thead><tbody>
+                {tccReport.pairs.map((pair) => <tr key={pair.id}><td className="mono">{pair.downstream_relay} → {pair.upstream_relay}</td><td className="mono">{pair.fault_bus}</td><td className="mono">{pair.downstream_time_s != null ? pair.downstream_time_s.toFixed(3) : "—"}</td><td className="mono">{pair.upstream_time_s != null ? pair.upstream_time_s.toFixed(3) : "—"}</td><td className="mono">{pair.margin_s != null ? pair.margin_s.toFixed(3) : "—"}</td><td className="mono">{pair.required_cti_s.toFixed(2)}</td><td><span className={`pill ${pair.pass ? "good" : "bad"}`}>{pair.pass ? "PASS" : "FAIL"}</span></td></tr>)}
+              </tbody></table></div>}
+            </div> : <div className="drawer-empty">{relays.length ? "Press “Run coordination” to plot the relay curves and check CTI margins." : ""}</div>}
+          </div>}
           {activeTab === "Data" && <div className="data-wrap">
             <div className="data-note">Spreadsheet bulk edit — click a cell, type, then Tab/Enter to commit. Changes apply to the diagram grid (undo with Ctrl Z).</div>
             {sheetTable("Buses", "bus", [["vn_kv", "kV"]])}
@@ -1369,6 +1556,8 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
         <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>
         <button onClick={() => { setCommandOpen(false); void runAnalysis("check_model"); }}>Run model check</button>
+        <button onClick={() => { setCommandOpen(false); setActiveTab("TCC"); }}>Open TCC coordination tab</button>
+        <button onClick={() => { setCommandOpen(false); void runTcc(); }}>Run protection coordination (TCC)</button>
         <button onClick={() => { setCommandOpen(false); void runAnalysis("run_contingency"); }}>Run contingency (N-1)</button>
         <button onClick={() => { setCommandOpen(false); setActiveTab("Studies"); }}>Open Studies tab</button>
         <button onClick={() => { setCommandOpen(false); setActiveTab("Data"); }}>Open spreadsheet (Data tab)</button>

@@ -286,6 +286,34 @@ class Annotation(_Base):
     y: float = 0.0
 
 
+class Relay(_Base):
+    """Overcurrent protection relay protecting a bus (TCC coordination, A1/A2).
+
+    ``pickup_a`` is the primary-referred pickup current in amperes (i.e. the
+    setting seen on the primary side). ``tms`` is the time multiplier setting
+    for inverse-time curves, or the definite time delay in seconds for
+    ``definitive_time`` curves.
+    """
+
+    id: Id
+    name: str = ""
+    bus: Id
+    ct_primary_a: float = Field(default=100.0, gt=0)
+    ct_secondary_a: float = Field(default=5.0, gt=0)
+    curve: str = "iec_standard_inverse"
+    pickup_a: float = Field(default=100.0, gt=0, description="Primary-referred pickup current (A)")
+    tms: float = Field(default=0.5, gt=0)
+
+
+class CoordinationPair(_Base):
+    """Upstream/downstream relay pair checked for a minimum CTI margin."""
+
+    id: Id
+    upstream_relay: Id
+    downstream_relay: Id
+    required_cti_s: float = Field(default=0.30, gt=0)
+
+
 class VoltGrid(_Base):
     schema_version: Literal["1.0"] = SCHEMA_VERSION
     id: Id
@@ -307,6 +335,12 @@ class VoltGrid(_Base):
     switches: list[Switch] = Field(default_factory=list)
     annotations: list[Annotation] = Field(
         default_factory=list, description="Free-text diagram annotations pinned to canvas coordinates"
+    )
+    relays: list[Relay] = Field(
+        default_factory=list, description="Overcurrent relays for TCC coordination (protection model, A2)"
+    )
+    coordination_pairs: list[CoordinationPair] = Field(
+        default_factory=list, description="Upstream/downstream relay pairs checked for CTI margin"
     )
 
     results: dict[str, StudyResults] = Field(
@@ -345,6 +379,22 @@ class VoltGrid(_Base):
             if ann.id in seen:
                 raise ValueError(f"duplicate annotation id: {ann.id!r}")
             seen.add(ann.id)
+        bus_ids = {bus.id for bus in self.buses}
+        relay_ids: set[str] = set()
+        for relay in self.relays:
+            if relay.id in seen:
+                raise ValueError(f"duplicate relay id: {relay.id!r}")
+            seen.add(relay.id)
+            relay_ids.add(relay.id)
+            if relay.bus not in bus_ids:
+                raise ValueError(f"relay {relay.id!r} references unknown bus {relay.bus!r}")
+        for pair in self.coordination_pairs:
+            if pair.id in seen:
+                raise ValueError(f"duplicate coordination pair id: {pair.id!r}")
+            seen.add(pair.id)
+            for ref in (pair.upstream_relay, pair.downstream_relay):
+                if ref not in relay_ids:
+                    raise ValueError(f"coordination pair {pair.id!r} references unknown relay {ref!r}")
 
         buses = self.bus_ids()
 
