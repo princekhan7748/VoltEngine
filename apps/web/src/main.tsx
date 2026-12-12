@@ -41,6 +41,7 @@ import {
   TCC_PLOT_COLORS,
   type TccReport,
 } from "./model/tcc";
+import { applyCableProposal, type CableSizingReport } from "./model/cable";
 import {
   buildStudyRequest,
   extractTable,
@@ -753,6 +754,17 @@ function App() {
     }
   }, [grid, log, resolveApiBase]);
 
+  const applyCable = useCallback((lineId: string, report: CableSizingReport) => {
+    const row = report.rows.find((item) => item.line_id === lineId);
+    if (!row?.proposed_cable) return;
+    const proposed = row.proposed_cable;
+    updateGrid((model) => applyCableProposal(model, lineId, proposed));
+    setAnalysis((current) =>
+      current ? { ...current, summary: [`Applied ${proposed.size_mm2} mm² cable to ${lineId} (${proposed.catalog_ref ?? "custom"}) — undo with Ctrl Z, then re-run Auto-size cables.`] } : current,
+    );
+    log("success", `Applied ${proposed.size_mm2} mm² cable (${proposed.catalog_ref ?? "custom"}) to ${lineId}.`);
+  }, [log, updateGrid]);
+
   const exportXlsx = useCallback(async () => {
     setBusy(true);
     try {
@@ -1056,6 +1068,8 @@ function App() {
 
   const violations = results?.violations ?? [];
   const analysisTable = analysis ? extractTable(analysis.payload) : null;
+  const cableReport: CableSizingReport | null =
+    analysis?.action === "cable_sizing" ? (analysis.payload as CableSizingReport) : null;
   const packId = grid.standards_pack?.id ?? FALLBACK_PACKS[0].id;
   const activePack = packInfos.find((pack) => pack.id === packId);
 
@@ -1454,6 +1468,23 @@ function App() {
                 {analysisTable && <div className="results-table-wrap analysis-table"><table><thead><tr>{analysisTable.columns.map((col) => <th key={col}>{col}</th>)}</tr></thead><tbody>
                   {analysisTable.rows.slice(0, 200).map((row, index) => <tr key={index}>{analysisTable.columns.map((col) => <td className="mono" key={col}>{formatCell(row[col])}</td>)}</tr>)}
                 </tbody></table></div>}
+                {cableReport && <div className="cable-table-wrap"><table><thead><tr><th>Line</th><th>Load (A)</th><th>Current cable</th><th>Ampacity (A)</th><th>Drop %</th><th>SC min (mm²)</th><th>Proposal</th><th>Status</th><th></th></tr></thead><tbody>
+                  {cableReport.rows.map((row) => (
+                    <tr key={row.line_id} onClick={() => select(row.line_id)}>
+                      <td className="mono">{row.line_id}</td>
+                      <td className="mono">{row.current_a != null ? Math.round(row.current_a) : "—"}</td>
+                      <td className="mono">{row.current_cable.size_mm2 > 0 ? `${row.current_cable.size_mm2} mm²` : row.current_cable.catalog_ref ?? "custom"}</td>
+                      <td className="mono">{row.current_checks ? `${Math.round(row.current_checks.ampacity_a)}${row.current_checks.ampacity_ok ? "" : " !"}` : "—"}</td>
+                      <td className="mono">{row.current_checks?.drop_percent != null ? row.current_checks.drop_percent.toFixed(2) : "—"}</td>
+                      <td className="mono">{row.current_checks?.min_sc_mm2 != null ? Math.round(row.current_checks.min_sc_mm2) : "—"}</td>
+                      <td className="mono">{row.proposed_cable ? `${row.proposed_cable.size_mm2} mm² (${row.proposed_cable.catalog_ref ?? "custom"})` : "—"}</td>
+                      <td><span className={`pill ${row.status === "ok" ? "good" : row.status === "undersized" ? "bad" : "neutral"}`}>{row.status}</span></td>
+                      <td>{row.proposed_cable && <button className="mini-button" onClick={(event) => { event.stopPropagation(); applyCable(row.line_id, cableReport); }}>Apply</button>}</td>
+                    </tr>
+                  ))}
+                </tbody></table>
+                {cableReport.notes && <div className="cable-notes">{cableReport.notes.map((note, index) => <p key={index}>{note}</p>)}</div>}
+                </div>}
                 <details className="analysis-json"><summary>Raw JSON</summary><pre>{JSON.stringify(analysis.payload, null, 2)}</pre></details>
               </div>
             : <div className="drawer-empty">Run an advanced study from the left panel (or MCP Tools) — contingency, time series, OPF, PV/QV, dynamics, harmonics, motor starting, arc flash and breaker duty land here.</div>)}

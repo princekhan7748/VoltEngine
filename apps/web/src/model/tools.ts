@@ -22,7 +22,8 @@ export type McpToolAction =
   | "harmonic_scan"
   | "motor_starting"
   | "arc_flash"
-  | "breaker_duty";
+  | "breaker_duty"
+  | "size_cables";
 
 export type McpTool = { name: McpToolAction; description: string };
 
@@ -43,4 +44,5 @@ export const MCP_TOOLS: McpTool[] = [
   { name: "motor_starting", description: "Motor starting voltage dip at a bus" },
   { name: "arc_flash", description: "IEEE 1584 incident-energy estimate per bus" },
   { name: "breaker_duty", description: "Breaker duty table from a short-circuit run" },
+  { name: "size_cables", description: "Auto-size cables: ampacity + voltage drop + SC withstand" },
 ];

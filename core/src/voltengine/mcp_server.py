@@ -5,7 +5,7 @@ Methods: initialize, notifications/initialized, ping, tools/list, tools/call.
 Tools: list_packs, run_load_flow, run_short_circuit, generate_bom,
 export_compliance_report, check_model, run_contingency, run_time_series,
 run_opf, pv_curve, qv_curve, run_dynamics, harmonic_scan, motor_starting,
-arc_flash, breaker_duty.
+arc_flash, breaker_duty, size_cables.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from voltengine.checks.arc_flash import arc_flash_at_buses
 from voltengine.checks.harmonics import harmonic_scan
 from voltengine.checks.motor_start import motor_starting_at_bus
 from voltengine.reporting.duty import breaker_duty_table
+from voltengine.checks.cable_sizing import size_cables
 from voltengine.solvers.contingency import run_contingencies
 from voltengine.solvers.timeseries import run_time_series
 from voltengine.solvers.opf import run_opf
@@ -241,6 +242,21 @@ TOOLS = [
             "required": ["grid"],
         },
     },
+    {
+        "name": "size_cables",
+        "description": "Auto-size cables: next catalogue size satisfying ampacity, voltage drop and SC withstand per line",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "grid": {"type": "object", "description": "VoltGrid object"},
+                "pack_id": {"type": "string"},
+                "max_drop_percent": {"type": "number", "default": 2.5},
+                "fault_clearing_s": {"type": "number", "default": 1.0},
+                "case": {"type": "string", "default": "max"},
+            },
+            "required": ["grid"],
+        },
+    },
 ]
 
 
@@ -425,6 +441,40 @@ def handle_breaker_duty(args: dict[str, Any]) -> dict[str, Any]:
     return {"rows": rows, "solver": sc.solver}
 
 
+def handle_size_cables(args: dict[str, Any]) -> dict[str, Any]:
+    grid = VoltGrid.model_validate(args["grid"])
+    pack = _resolve_pack(args.get("pack_id"), grid)
+    lf = run_load_flow(grid, rules=getattr(pack, "rules", None))
+    if not lf.converged:
+        raise ValueError(f"Load flow did not converge: {lf.messages}")
+    branch_currents: dict[str, dict[str, float]] = {}
+    for line_id, row in (lf.model_dump().get("lines") or {}).items():
+        p = abs(row.get("p_from_mw") or 0.0)
+        q = abs(row.get("q_from_mvar") or 0.0)
+        denom = (p * p + q * q) ** 0.5
+        branch_currents[line_id] = {
+            "current_a": (row.get("i_ka") or 0.0) * 1000.0,
+            "cos_phi": p / denom if denom > 0 else 0.95,
+        }
+    if args.get("fault_currents_a"):
+        fault_currents_a = {str(k): float(v) for k, v in dict(args["fault_currents_a"]).items()}
+    else:
+        sc = _run_sc_for_check(grid, {**args, "fault": "3ph"})
+        fault_currents_a = {
+            bus_id: r.ikss_ka * 1000.0 for bus_id, r in (sc.short_circuit or {}).items()
+        }
+    report = size_cables(
+        grid,
+        pack.catalog,
+        branch_currents,
+        fault_currents_a,
+        max_drop_percent=float(args.get("max_drop_percent", 2.5)),
+        clearing_s=float(args.get("fault_clearing_s", args.get("clearing_s", 1.0))),
+    )
+    report["pack_id"] = pack.id
+    return report
+
+
 TOOL_HANDLERS = {
     "list_packs": handle_list_packs,
     "run_load_flow": handle_run_load_flow,
@@ -442,6 +492,7 @@ TOOL_HANDLERS = {
     "motor_starting": handle_motor_starting,
     "arc_flash": handle_arc_flash,
     "breaker_duty": handle_breaker_duty,
+    "size_cables": handle_size_cables,
 }
 
 

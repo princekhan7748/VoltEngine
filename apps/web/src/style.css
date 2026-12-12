@@ -481,6 +481,12 @@ tbody tr:hover { background: var(--panel-raised); }
 .tcc-legend span { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .tcc-legend i { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
 .tcc-table-wrap { height: auto; max-height: 220px; overflow: auto; border: 1px solid var(--hairline); border-radius: 8px; }
+.cable-table-wrap { margin-top: 10px; border: 1px solid var(--hairline); border-radius: 8px; overflow: auto; }
+.cable-table-wrap table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cable-table-wrap th { text-align: left; padding: 6px 10px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--hairline); background: var(--panel-raised); }
+.cable-table-wrap td { padding: 6px 10px; color: var(--body); border-bottom: 1px solid var(--hairline); }
+.cable-notes { padding: 8px 10px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.cable-notes p { margin: 2px 0; }
 
 @media (max-width: 1200px) {
   .workspace { grid-template-columns: 264px minmax(280px, 1fr) 300px; }

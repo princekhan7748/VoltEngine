@@ -20,6 +20,7 @@ describe("MCP_TOOLS catalogue", () => {
       "motor_starting",
       "arc_flash",
       "breaker_duty",
+      "size_cables",
     ]);
   });
 

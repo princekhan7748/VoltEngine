@@ -22,6 +22,7 @@ export type StudyActionId =
   | "motor_starting"
   | "arc_flash"
   | "breaker_duty"
+  | "cable_sizing"
   | "areas"
   | "scale_loads";
 
@@ -39,6 +40,7 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "motor_starting", label: "Motor starting", description: "Starting voltage dip for a motor at the target bus" },
   { id: "arc_flash", label: "Arc flash", description: "IEEE 1584 incident-energy estimate per bus" },
   { id: "breaker_duty", label: "Breaker duty", description: "Switch fault duty vs breaker ratings" },
+  { id: "cable_sizing", label: "Auto-size cables", description: "Next cable size for ampacity, voltage drop + SC withstand" },
   { id: "areas", label: "Area summary", description: "Load/generation totals for the whole grid as one area" },
   { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads scaled by 1.5 (undoable)" },
 ];
@@ -112,6 +114,11 @@ export function buildStudyRequest(
       return {
         endpoint: "/report/duty",
         body: { grid, fault: options.fault, case: options.faultCase },
+      };
+    case "cable_sizing":
+      return {
+        endpoint: "/checks/cable-sizing",
+        body: { grid, pack_id: packId, max_drop_percent: 2.5, fault_clearing_s: 1.0 },
       };
     case "areas":
       return {
@@ -250,6 +257,23 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         `${rows.length} switch(es) checked (solver: ${String(body.solver ?? "—")}).`,
         over.length ? `${over.length} switch(es) exceed rating incl. margin — see table.` : "All switches within rating incl. margin.",
       ];
+    }
+    case "cable_sizing": {
+      const rows = Array.isArray(body.rows) ? body.rows.map(rec) : [];
+      const undersized = rows.filter((r) => r.status === "undersized");
+      const lines = [
+        `Cable sizing: ${rows.length} line(s) checked against ampacity, ${fmt(body.max_drop_percent)}% voltage drop and SC withstand (${fmt(body.clearing_s)} s clearing).`,
+        undersized.length
+          ? `${undersized.length} undersized — review proposals below and Apply (undo with Ctrl Z).`
+          : "All lines satisfy ampacity, voltage-drop and SC-withstand criteria.",
+      ];
+      for (const row of undersized.slice(0, 6)) {
+        const proposed = rec(row.proposed_cable);
+        lines.push(
+          `${String(row.line_id ?? "?")}: ${fmt(rec(row.current_cable).size_mm2, 0)} mm² → ${fmt(proposed.size_mm2, 0)} mm² (${String(proposed.catalog_ref ?? "custom")}) — ${(Array.isArray(row.reasons) ? row.reasons : []).join(" ")}`,
+        );
+      }
+      return lines;
     }
     case "areas": {
       return Object.entries(body).map(([name, v]) => {

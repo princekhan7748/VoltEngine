@@ -60,7 +60,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [x] **A2. Protection model in VoltGrid.** Additive schema for relays, CT ratios, curves, settings, coordination pairs; regenerate JSON schema/TS types; migration tests for old files. — Done (session 7): `Relay`/`CoordinationPair` on VoltGrid, schema+TS regenerated, unknown-bus refs rejected, backward-compat tests pass.
 - [ ] **A3. IEEE 1584-2018 arc flash.** Electrode configuration, gap, working distance, arcing current, incident energy, boundary, PPE category, labels. Replace or edition-switch the current **2002 screening** implementation (`checks/arc_flash.py`). Do not claim 2018 until validated.
 - [ ] **A4. Arc-flash warning sticker generator** (PDF/SVG) for switchgear.
-- [ ] **A5. Automatic cable sizing.** Ampacity + voltage drop + SC withstand, propose next size, apply with diff/undo.
+- [x] **A5. Automatic cable sizing.** Ampacity + voltage drop + SC withstand, propose next size, apply with diff/undo. — Done (session 7): `checks/cable_sizing.py` + `POST /checks/cable-sizing` (LF+SC run server-side, candidates from pack cable catalogue family), web Studies action with current-vs-proposal table and Apply (store undo). Hand calcs + endpoint tests in `core/tests/test_cable_sizing.py` (163 core passed); E2E factory feeder ok. Limitation documented in report notes: no extra installation derating beyond pack rating.
 - [ ] **A6. ANSI C37.010 decrement/interrupting duty** and remove the "approximation only" limitation; validate against a worked example.
 - [ ] **A7. Earthing/ground-grid check** (BNBC 1 Ω context) if in scope for target customers.
 

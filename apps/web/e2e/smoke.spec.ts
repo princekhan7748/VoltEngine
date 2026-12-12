@@ -123,6 +123,15 @@ test("TCC tab: add relays + pair, run coordination, PASS verdict renders", async
   await expect(page.locator(".tcc-table-wrap")).toContainText("PASS");
 });
 
+test("auto-size cables: factory feeder passes all criteria", async ({ page }) => {
+  await gotoApp(page);
+  const row = page.locator(".tool-row").filter({ has: page.getByText("Auto-size cables", { exact: true }) });
+  await row.locator("button").first().click();
+  await expect(page.locator(".cable-table-wrap")).toContainText("cbl-mcc", { timeout: 60_000 });
+  await expect(page.locator(".cable-table-wrap")).toContainText("ok");
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
 test("theme toggle persists to dark mode", async ({ page }) => {
   await gotoApp(page);
   await page.locator(".statusbar .mini-button").click();

@@ -23,6 +23,7 @@ from voltengine.reporting import generate_bom, render_compliance_report, render_
 from voltengine.checks.model_check import check_model
 from voltengine.checks.arc_flash import arc_flash_at_buses
 from voltengine.checks.tcc import coordination_report
+from voltengine.checks.cable_sizing import size_cables
 from voltengine.checks.harmonics import harmonic_scan
 from voltengine.checks.motor_start import motor_starting_at_bus
 from voltengine.reporting.duty import breaker_duty_table
@@ -465,6 +466,50 @@ def tcc_coordination(payload: dict) -> dict:
         }
     fault_currents_a = {str(k): float(v) for k, v in dict(fault_currents_a).items()}
     return coordination_report(grid, fault_currents_a)
+
+
+@app.post("/checks/cable-sizing")
+def cable_sizing(payload: dict) -> dict:
+    """Auto-size cables: next catalogue size satisfying ampacity, voltage drop
+    and adiabatic SC withstand, per line (load flow + short circuit run here).
+    """
+    grid = _parse_grid(payload)
+    pack = _resolve_pack_for_bom(payload, grid)
+    lf = run_load_flow(grid, rules=_rules_for(payload, grid))
+    if not lf.converged:
+        raise HTTPException(status_code=400, detail={"errors": lf.messages})
+    branch_currents: dict[str, dict[str, float]] = {}
+    for line_id, row in (lf.model_dump().get("lines") or {}).items():
+        p = abs(row.get("p_from_mw") or 0.0)
+        q = abs(row.get("q_from_mvar") or 0.0)
+        denom = (p * p + q * q) ** 0.5
+        branch_currents[line_id] = {
+            "current_a": (row.get("i_ka") or 0.0) * 1000.0,
+            "cos_phi": p / denom if denom > 0 else 0.95,
+        }
+    fault_currents_a = payload.get("fault_currents_a")
+    if not fault_currents_a:
+        sc = run_short_circuit(
+            grid,
+            fault="3ph",
+            case=payload.get("case", "max"),
+            standard=payload.get("standard"),
+        )
+        if not sc.converged:
+            raise HTTPException(status_code=400, detail={"errors": sc.messages})
+        fault_currents_a = {
+            bus_id: row.ikss_ka * 1000.0 for bus_id, row in (sc.short_circuit or {}).items()
+        }
+    report = size_cables(
+        grid,
+        pack.catalog,
+        branch_currents,
+        {str(k): float(v) for k, v in dict(fault_currents_a).items()},
+        max_drop_percent=float(payload.get("max_drop_percent", 2.5)),
+        clearing_s=float(payload.get("fault_clearing_s", payload.get("clearing_s", 1.0))),
+    )
+    report["pack_id"] = pack.id
+    return report
 
 
 @app.post("/report/duty")
