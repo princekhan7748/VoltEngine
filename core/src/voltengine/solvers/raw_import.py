@@ -133,21 +133,47 @@ def _unique_id(base: str, used: set[str]) -> str:
     return unique
 
 
+_SECTION_HEADER_RE = re.compile(r"^([+-]?\d+)\s*(?:/\s*(.*))?$")
+
+
+def _psse_section_index(comment: str, position: int) -> int:
+    begin = comment.split("BEGIN", 1)[1] if "BEGIN" in comment else comment
+    target = begin.strip()
+    if "FIXED SHUNT" in target:
+        return 2
+    if "GENERATOR" in target:
+        return 3
+    if "TRANSFORMER" in target:
+        return 5
+    if "BRANCH" in target:
+        return 4
+    if target.startswith("LOAD DATA") or target == "LOAD":
+        return 1
+    if target.startswith("BUS"):
+        return 0
+    if comment:
+        return 6 + position
+    return (0, 1, 3, 4, 5)[position] if position < 5 else 6 + position
+
+
 def _collect_blocks(
     lines: list[str],
-) -> tuple[dict[int, list[list[str]]], dict[int, int], list[str], str]:
+) -> tuple[dict[int, list[list[str]]], dict[int, int], list[str], str, bool]:
     data: dict[int, list[list[str]]] = {section: [] for section in range(6)}
     skipped: dict[int, int] = {}
     warnings: list[str] = []
 
     first = next((idx for idx, line in enumerate(lines) if line.strip()), None)
     if first is None:
-        return data, skipped, warnings, ""
+        return data, skipped, warnings, "", False
     first_text = lines[first].strip()
     title = "" if re.fullmatch(r"[+-]?\d+", first_text) else first_text.strip("'\"").strip()
     index = first if re.fullmatch(r"[+-]?\d+", first_text) else min(first + 3, len(lines))
 
     seen: set[int] = set()
+    seen_nonzero = False
+    sequential = False
+    seq_pos = 0
     current: int | None = None
     buffer: list[list[str]] = []
 
@@ -168,17 +194,34 @@ def _collect_blocks(
         raw = lines[index]
         stripped = raw.strip()
         index += 1
-        if not stripped or stripped.startswith("!"):
+        if not stripped or stripped.startswith("!") or stripped.startswith("@!"):
+            continue
+        header = _SECTION_HEADER_RE.match(stripped)
+        comment_upper = (header.group(2) or "").upper() if header is not None else ""
+        if header is not None and (
+            current is None or "BEGIN" in comment_upper or "END OF" in comment_upper
+        ):
+            if current is not None:
+                flush()
+            number = int(header.group(1))
+            comment = (header.group(2) or "").upper()
+            if number == 0 and 0 in seen and not seen_nonzero:
+                sequential = True
+            if sequential:
+                current = _psse_section_index(comment, seq_pos)
+                seq_pos += 1
+                seen.add(0)
+            else:
+                if number == 0 and 0 in seen:
+                    break
+                current = number
+                seen.add(number)
+                seen_nonzero = seen_nonzero or number != 0
+                if number == 0:
+                    seq_pos += 1
+            buffer = []
             continue
         if current is None:
-            if re.fullmatch(r"[+-]?\d+", stripped):
-                section = int(stripped)
-                if section == 0 and 0 in seen:
-                    break
-                current = section
-                seen.add(section)
-                buffer = []
-                continue
             if stripped.upper() == "Q" or stripped.upper().startswith("Q,"):
                 continue
             warnings.append(f"ignoring line outside RAW block: {stripped[:80]!r}")
@@ -198,7 +241,7 @@ def _collect_blocks(
         warnings.append(
             f"RAW section {section} skipped: {skipped[section]} record(s) unsupported/ignored"
         )
-    return data, skipped, warnings, title
+    return data, skipped, warnings, title, sequential
 
 
 def parse_raw_text(
@@ -206,7 +249,7 @@ def parse_raw_text(
     grid_id: str = "imported-raw",
     name: str | None = None,
 ) -> tuple[VoltGrid, dict]:
-    data, skipped, warnings, title = _collect_blocks(text.splitlines())
+    data, skipped, warnings, title, psse_sequential = _collect_blocks(text.splitlines())
     used_ids: set[str] = set()
 
     buses: list[Bus] = []
@@ -232,11 +275,20 @@ def parse_raw_text(
             vn_kv = 1.0
         bus_name = _s(fields, 1) or bus_id
         ide = _i(fields, 3, 2)
-        vm = _f(fields, 6, 1.0)
-        va = _f(fields, 7)
-        gl = _f(fields, 4)
-        bl = _f(fields, 5)
-        zone_token = _s(fields, 11)
+        if psse_sequential:
+            ide = {1: 2, 2: 2, 3: 1}.get(ide, ide)
+        if psse_sequential:
+            vm = _f(fields, 7, 1.0)
+            va = _f(fields, 8)
+            gl = 0.0
+            bl = 0.0
+            zone_token = _s(fields, 5)
+        else:
+            vm = _f(fields, 6, 1.0)
+            va = _f(fields, 7)
+            gl = _f(fields, 4)
+            bl = _f(fields, 5)
+            zone_token = _s(fields, 11)
         bus = Bus(
             id=_unique_id(bus_id, used_ids),
             name=bus_name,
@@ -292,13 +344,19 @@ def parse_raw_text(
         if scaling <= 0:
             scaling = 1.0
         load_counter[bus_id] = load_counter.get(bus_id, 0) + 1
+        if psse_sequential:
+            load_p_mw = _f(fields, 5)
+            load_q_mvar = _f(fields, 6)
+        else:
+            load_p_mw = _f(fields, 5) / 100.0
+            load_q_mvar = _f(fields, 6) / 100.0
         loads.append(
             Load(
                 id=_unique_id(f"load-{bus_id}-{load_counter[bus_id]}", used_ids),
                 name=_s(fields, 1),
                 bus=bus_id,
-                p_mw=_f(fields, 5) / 100.0,
-                q_mvar=_f(fields, 6) / 100.0,
+                p_mw=load_p_mw,
+                q_mvar=load_q_mvar,
                 scaling=scaling,
                 in_service=_i(fields, 2, 1) != 0,
             )
@@ -310,22 +368,29 @@ def parse_raw_text(
         bus_id = known_bus(fields, "fixed shunt")
         if bus_id is None:
             continue
-        gl = _f(fields, 1)
-        bl = _f(fields, 2)
-        if gl == 0.0 and bl == 0.0:
+        if psse_sequential:
+            gl_mw = _f(fields, 3)
+            bl_mvar = _f(fields, 4)
+            shunt_stat = _i(fields, 2, 1)
+        else:
+            gl_mw = _f(fields, 1) / 100.0
+            bl_mvar = _f(fields, 2) / 100.0
+            shunt_stat = _i(fields, 3, 1)
+        shunt_q_mvar = -bl_mvar
+        if gl_mw == 0.0 and bl_mvar == 0.0:
             warnings.append(f"fixed shunt at {bus_id}: GL=BL=0; skipped")
             continue
-        if gl < 0:
+        if gl_mw < 0:
             warnings.append(f"fixed shunt at {bus_id}: negative GL clamped to 0")
         shunts.append(
             Shunt(
                 id=next_shunt_id(bus_id),
                 name=f"Shunt {bus_id}",
                 bus=bus_id,
-                p_mw=max(gl / 100.0, 0.0),
-                q_mvar=-bl / 100.0,
+                p_mw=max(gl_mw, 0.0),
+                q_mvar=shunt_q_mvar,
                 vn_kv=bus_info[bus_id]["vn_kv"],
-                in_service=_i(fields, 3, 1) != 0,
+                in_service=shunt_stat != 0,
             )
         )
 
@@ -339,13 +404,38 @@ def parse_raw_text(
         if bus_id is None:
             continue
         info = bus_info[bus_id]
-        mbase = _f(fields, 10)
+        if psse_sequential:
+            mbase = _f(fields, 9)
+            p_mw = _f(fields, 2)
+            q_mw = _f(fields, 3)
+            vs = _f(fields, 6)
+            ireg = _i(fields, 7)
+            if ireg != 0 and str(ireg) != str(info["raw"]):
+                warnings.append(
+                    f"generator at {bus_id}: regulates bus {ireg} in PSS/E; "
+                    "using own-bus saved voltage as setpoint"
+                )
+                vs = info["vm"]
+            stat = _i(fields, 15, 1)
+            cos_phi = None
+            max_q = _f(fields, 4) or None
+            min_q = _f(fields, 5) or None
+        else:
+            mbase = _f(fields, 10)
+            p_mw = _f(fields, 4) / 100.0
+            q_mw = _f(fields, 5) / 100.0
+            vs = _f(fields, 8)
+            stat = _i(fields, 2, 1)
+            apf = _f(fields, 19) if len(fields) > 19 else 0.0
+            cos_phi = apf if 0.0 < apf <= 1.0 else None
+            min_q = _f(fields, 7) / 100.0 if len(fields) > 7 and _s(fields, 7) else None
+            if min_q == 0.0:
+                min_q = None
+            max_q = _f(fields, 6) / 100.0 if _f(fields, 6) > 0 else None
         if mbase > 0 and bus_id not in gen_mbase_by_bus:
             gen_mbase_by_bus[bus_id] = mbase
         if info["ide"] == 1:
             continue
-        p_mw = _f(fields, 4) / 100.0
-        q_mw = _f(fields, 5) / 100.0
         if p_mw < 0:
             warnings.append(f"generator at {bus_id}: negative PGEN clamped to 0")
             p_mw = 0.0
@@ -356,14 +446,7 @@ def parse_raw_text(
             warnings.append(
                 f"generator at {bus_id}: MBASE missing; sn_mva estimated as {sn_mva} MVA"
             )
-        vs = _f(fields, 8)
         vm_pu = vs if vs > 0 else (info["vm"] if info["vm"] > 0 else 1.0)
-        apf = _f(fields, 19) if len(fields) > 19 else 0.0
-        cos_phi = apf if 0.0 < apf <= 1.0 else None
-        min_q = _f(fields, 7) / 100.0 if len(fields) > 7 and _s(fields, 7) else None
-        if min_q == 0.0:
-            min_q = None
-        max_q = _f(fields, 6) / 100.0 if _f(fields, 6) > 0 else None
         gen_counter[bus_id] = gen_counter.get(bus_id, 0) + 1
         generators.append(
             Generator(
@@ -378,7 +461,7 @@ def parse_raw_text(
                 min_q_mvar=min_q,
                 max_q_mvar=max_q,
                 slack=info["ide"] == 4,
-                in_service=_i(fields, 2, 1) != 0,
+                in_service=stat != 0,
             )
         )
 
@@ -430,8 +513,12 @@ def parse_raw_text(
         resistance = _f(fields, 3)
         reactance = _f(fields, 4)
         susceptance = _f(fields, 5)
-        ratea = _f(fields, 6)
-        length_km = _f(fields, 13) if len(fields) > 13 else 0.0
+        if psse_sequential:
+            ratea = _f(fields, 7)
+            length_km = _f(fields, 25) if len(fields) > 25 else 0.0
+        else:
+            ratea = _f(fields, 6)
+            length_km = _f(fields, 13) if len(fields) > 13 else 0.0
         if length_km <= 0:
             warnings.append(f"branch {raw_i}-{raw_j}: LEN missing; assuming 1.0 km")
             length_km = 1.0
@@ -451,7 +538,10 @@ def parse_raw_text(
             warnings.append(f"branch {raw_i}-{raw_j}: RATEA missing; max_i_ka default 1.0 kA")
         if max_i_ka <= 0:
             max_i_ka = 1.0
-        stat = _i(fields, 11, 1) if len(fields) > 11 and _s(fields, 11) else 1
+        if psse_sequential:
+            stat = _i(fields, 23, 1) if len(fields) > 23 and _s(fields, 23) else 1
+        else:
+            stat = _i(fields, 11, 1) if len(fields) > 11 and _s(fields, 11) else 1
         lines_out.append(
             Line(
                 id=_unique_id(f"line-{raw_i}-{raw_j}-{ckt}", used_ids),
@@ -477,6 +567,9 @@ def parse_raw_text(
             )
             break
         winding1, winding2, _winding3, impedance = group
+        if psse_sequential:
+            impedance = group[1]
+            winding2 = group[3]
         if not winding1 or not winding1[0]:
             continue
         raw_i = _bus_token(winding1[0])
@@ -495,7 +588,17 @@ def parse_raw_text(
         r1_2 = _f(impedance, 0)
         x1_2 = _f(impedance, 1)
         sbase1_2 = _f(impedance, 2)
-        if sbase1_2 > 0:
+        if psse_sequential:
+            if sbase1_2 > 0:
+                sn_mva = sbase1_2
+            else:
+                sn_mva = 1.0
+                warnings.append(
+                    f"transformer {raw_i}-{raw_j}: SBASE1_2 missing; sn_mva default 1.0 MVA"
+                )
+            vk_percent = math.hypot(r1_2, x1_2) * 100.0
+            vkr_percent = r1_2 * 100.0
+        elif sbase1_2 > 0:
             sn_mva = sbase1_2
             vk_percent = x1_2 * 100.0 / sbase1_2
             vkr_percent = r1_2 * 100.0 / sbase1_2
@@ -515,38 +618,54 @@ def parse_raw_text(
             warnings.append(f"transformer {raw_i}-{raw_j}: negative R1_2 clamped to 0")
             vkr_percent = 0.0
 
-        tap_ratio = 1.0
-        for candidate_fields, candidate_index in ((winding2, 20), (winding1, 21)):
-            candidate = _f(candidate_fields, candidate_index)
-            if 0.5 <= candidate <= 1.5 and candidate != 0.0:
-                tap_ratio = candidate
-                break
-        if tap_ratio != 1.0:
-            tap_pos = 1 if tap_ratio > 1.0 else -1
-            tap_step_percent = abs(tap_ratio - 1.0) * 100.0
+        if psse_sequential:
+            windv1 = _f(group[2], 0, 1.0)
+            nomv1 = _f(group[2], 1)
+            tap_ratio = windv1 / nomv1 if nomv1 > 0 else windv1
+            if tap_ratio > 1.0:
+                tap_pos = 1
+                tap_step_percent = (tap_ratio - 1.0) * 100.0
+            elif tap_ratio < 1.0:
+                tap_pos = -1
+                tap_step_percent = (1.0 - tap_ratio) * 100.0
+            else:
+                tap_pos = 0
+                tap_step_percent = 0.0
+            vector_group = "Dyn11"
+            shift_degree = _f(group[2], 2)
         else:
-            tap_pos = 0
-            tap_step_percent = 0.0
+            tap_ratio = 1.0
+            for candidate_fields, candidate_index in ((winding2, 20), (winding1, 21)):
+                candidate = _f(candidate_fields, candidate_index)
+                if 0.5 <= candidate <= 1.5 and candidate != 0.0:
+                    tap_ratio = candidate
+                    break
+            if tap_ratio != 1.0:
+                tap_pos = 1 if tap_ratio > 1.0 else -1
+                tap_step_percent = abs(tap_ratio - 1.0) * 100.0
+            else:
+                tap_pos = 0
+                tap_step_percent = 0.0
 
-        vector_token = ""
-        for candidate_fields, candidate_index in ((winding1, 20), (impedance, 21), (impedance, 20)):
-            token = _s(candidate_fields, candidate_index)
-            if token:
-                vector_token = token
-                break
-        vector_key = re.sub(r"[^A-Za-z0-9]+", "", vector_token).upper()
-        recognised = _KNOWN_VECTOR_GROUPS.get(vector_key)
-        if recognised is None and vector_key.startswith("DYN11"):
-            recognised = _KNOWN_VECTOR_GROUPS["DYN11"]
-        if recognised is None and vector_key.startswith("DYN1"):
-            recognised = _KNOWN_VECTOR_GROUPS["DYN1"]
-        if recognised is not None:
-            vector_group, shift_degree = recognised
-        else:
-            vector_group, shift_degree = "Dyn11", 330.0
-            warnings.append(
-                f"transformer {raw_i}-{raw_j}: vector group unknown ({vector_token!r}); using Dyn11"
-            )
+            vector_token = ""
+            for candidate_fields, candidate_index in ((winding1, 20), (impedance, 21), (impedance, 20)):
+                token = _s(candidate_fields, candidate_index)
+                if token:
+                    vector_token = token
+                    break
+            vector_key = re.sub(r"[^A-Za-z0-9]+", "", vector_token).upper()
+            recognised = _KNOWN_VECTOR_GROUPS.get(vector_key)
+            if recognised is None and vector_key.startswith("DYN11"):
+                recognised = _KNOWN_VECTOR_GROUPS["DYN11"]
+            if recognised is None and vector_key.startswith("DYN1"):
+                recognised = _KNOWN_VECTOR_GROUPS["DYN1"]
+            if recognised is not None:
+                vector_group, shift_degree = recognised
+            else:
+                vector_group, shift_degree = "Dyn11", 330.0
+                warnings.append(
+                    f"transformer {raw_i}-{raw_j}: vector group unknown ({vector_token!r}); using Dyn11"
+                )
 
         if bus_info[bus_j]["vn_kv"] > bus_info[bus_i]["vn_kv"]:
             hv_bus, lv_bus = bus_j, bus_i

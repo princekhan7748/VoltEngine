@@ -47,6 +47,42 @@ Q
 0
 """
 
+PSSE_STYLE_RAW_TEXT = """@!IC,SBASE,REV,XFRRAT,NXFRAT,BASFRQ
+0,  100.00, 36,     0,     1, 60.00
+PSS(R)E PROGRAM APPLICATION GUIDE EXAMPLE
+BASE CASE INCLUDING SEQUENCE DATA
+0 / END OF SYSTEM-WIDE DATA, BEGIN BUS DATA
+101,'HV',11.0,3,0,0,1.02,0,1,1,1,1,1
+102,'LV',0.4,1,0,0,0.98,0,1,1,1,1,1
+Q
+0 / END OF BUS DATA, BEGIN LOAD DATA
+102,'LOAD1',1,1,1,25.0,8.0,0,0,0,0,1,1.0,0
+Q
+0 / END OF LOAD DATA, BEGIN FIXED SHUNT DATA
+102,'1 ',1,0.5,2.0,'SH1'
+Q
+0 / END OF FIXED SHUNT DATA, BEGIN VOLTAGE DROOP CONTROL DATA
+102,1,1.0
+Q
+0 / END OF VOLTAGE DROOP CONTROL DATA, BEGIN GENERATOR DATA
+101,'1 ',258.0,103.0,600.0,-100.0,1.02,101,0,1000.0,0.01,0.3,0,0,1.0,1
+Q
+0 / END OF GENERATOR DATA, BEGIN BRANCH DATA
+101,102,'1 ',0.01,0.02,0.0003,'',19.0525588,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,2.0
+Q
+0 / END OF BRANCH DATA, BEGIN TRANSFORMER DATA
+101,102,0,'1 ',1,1,1,0,0,1,'TR1',1,1,1.0,0,1.0,0,1.0,0,''
+0.01,0.05,1.0,0,0,0,0,0,0,0,0
+1.0,0,0,1.0
+1.0,0,0,1.0
+Q
+0 / END OF TRANSFORMER DATA, BEGIN AREA DATA
+1,'AREA1',0,0,0,0,0,0,0,0
+Q
+0 / END OF AREA DATA
+Q
+"""
+
 
 def test_parse_raw_text_minimal_network():
     grid, info = parse_raw_text(RAW_TEXT)
@@ -105,6 +141,30 @@ def test_parse_raw_text_slack_generator_bus_type():
     assert generator.p_mw == pytest.approx(0.1)
     assert generator.sn_mva == pytest.approx(2.0)
     assert generator.vm_pu == pytest.approx(1.01)
+
+
+def test_parse_raw_text_psse_sequential_style():
+    grid, info = parse_raw_text(PSSE_STYLE_RAW_TEXT)
+
+    assert [bus.id for bus in grid.buses] == ["bus-101", "bus-102"]
+    assert len(grid.loads) == 1
+    assert grid.loads[0].bus == "bus-102"
+    assert grid.loads[0].p_mw == pytest.approx(25.0)
+    assert len(grid.shunts) == 1
+    assert grid.shunts[0].bus == "bus-102"
+    assert grid.shunts[0].p_mw == pytest.approx(0.5)
+    assert grid.shunts[0].q_mvar == pytest.approx(-2.0)
+    assert len(grid.external_grids) == 1
+    assert grid.external_grids[0].bus == "bus-101"
+    assert grid.generators == []
+    assert len(grid.lines) == 1
+    assert len(grid.transformers) == 1
+    assert grid.transformers[0].vector_group == "Dyn11"
+    assert grid.transformers[0].sn_mva == pytest.approx(1.0)
+    assert grid.transformers[0].vk_percent == pytest.approx(5.0990195)
+    assert grid.transformers[0].vkr_percent == pytest.approx(1.0)
+    skipped = sum(info["skipped_sections"].values())
+    assert skipped >= 2
 
 
 def test_load_raw_file(tmp_path):

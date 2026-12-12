@@ -130,7 +130,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [ ] **H2. Code-signed installer + auto-update + versioning.**
 - [ ] **H3. Crash reporting** (opt-in) and error-boundary telemetry.
 - [~] **H4. E2E release gate** (WebView2/Playwright): add/select/drag/delete, save/open, benchmark load, each study, BOM/report export. This would have caught P0. — Partial (`f4e2f52`): Playwright against real API + built preview; 7 tests + TCC test = 8 passed (add/select/drag/delete/undo, annotation, load flow, benchmark, theme). Save/open, per-study and export coverage still missing — extend when touching those flows.
-- [ ] **H5. Performance/scale tests** (15/100/1k buses, study runtime, UI responsiveness).
+- [~] **H5. Performance/scale tests** (15/100/1k buses, study runtime, UI responsiveness). — Partial (`core/tests/test_perf_scale.py`): LF at 15/100/1000 buses with wall+elapsed budgets (5/10/60 s), IEC + ANSI SC at 100 buses (<15 s each). UI responsiveness not yet measured.
 - [ ] **H6. Accessibility audit** (WCAG, keyboard-only canvas, screen reader).
 - [ ] **H7. UI localization** (English/Bangla strings, not just pack locales).
 - [ ] **H8. Docs/tutorials/sample projects/onboarding.**
@@ -188,10 +188,10 @@ Add these four UI cases to the E2E regression suite (H4) so they stay fixed.
 
 ## 7. Validation & trust (blocking for any "head-on" claim)
 
-- [ ] **V1. PSS/E oracle harness:** run a corpus of RAW cases through both PSS/E 36.7 and VoltEngine; compare bus V/angle, branch flows, SC duties; store tolerances and diffs.
+- [~] **V1. PSS/E oracle harness:** run a corpus of RAW cases through both PSS/E 36.7 and VoltEngine; compare bus V/angle, branch flows, SC duties; store tolerances and diffs. — Partial: harness built (`tools/psse_oracle/`, recipe in its README); savnw (23 buses) **PASS** vs PSS®E 36.7.1 — worst |dV| 2.7e-6 p.u., worst |dAngle| 4.8e-5° (report in `tools/psse_oracle/evidence/`). Branch-flow and SC-duty comparison pending; corpus still one case. Side benefit: RAW importer now handles the real PSS®E v36 sequential dialect (section comments, IDE/IREG, 4-line transformer groups).
 - [ ] **V2. ETAP worked examples** for LF, SC, TCC, arc flash (the owner has access to reference material).
 - [ ] **V3. Independent formula review** of arc flash, protection and ANSI C37 implementations.
-- [ ] **V4. Numerical regression corpus** in CI (benchmarks + hand calcs + golden files).
+- [~] **V4. Numerical regression corpus** in CI (benchmarks + hand calcs + golden files). — Partial: golden corpus started (savnw PSS®E golden in `core/tests/test_psse_oracle_golden.py` + `core/tests/fixtures/savnw.raw`); CI wiring pending (H1).
 - [ ] **V5. Confirm BNBC substation threshold** (50 kW text vs 80 kW notification) with the DISCO.
 - [ ] **V6. Pack data audit:** cable/transformer/breaker/relay values and units (33 kV cables already recomputed once).
 
