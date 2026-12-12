@@ -7,6 +7,7 @@ import type { StudyResults } from "./model/voltgrid";
 type LogEntry = { time: string; level: "info" | "error" | "success"; text: string };
 type FileMeta = { filePath?: string | null; fileName?: string | null };
 export type Theme = "light" | "dark";
+export type SymbolStyle = "iec" | "ieee";
 
 export type WorkspaceTab = {
   id: string;
@@ -19,12 +20,21 @@ export type WorkspaceTab = {
 let tabCounter = 1;
 
 const THEME_KEY = "voltengine-theme";
+const SYMBOLS_KEY = "voltengine-symbols";
 
 function initialTheme(): Theme {
   try {
     return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
   } catch {
     return "light";
+  }
+}
+
+function initialSymbolStyle(): SymbolStyle {
+  try {
+    return window.localStorage.getItem(SYMBOLS_KEY) === "ieee" ? "ieee" : "iec";
+  } catch {
+    return "iec";
   }
 }
 type EditorState = {
@@ -49,6 +59,8 @@ type EditorState = {
   redo: () => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  symbolStyle: SymbolStyle;
+  setSymbolStyle: (style: SymbolStyle) => void;
   tabs: WorkspaceTab[];
   activeTabId: string;
   openTab: (grid: Grid, meta?: FileMeta) => string;
@@ -75,6 +87,15 @@ export const useEditor = create<EditorState>((set) => ({
       // storage unavailable (private mode): theme applies for this session only
     }
     set({ theme });
+  },
+  symbolStyle: initialSymbolStyle(),
+  setSymbolStyle: (symbolStyle) => {
+    try {
+      window.localStorage.setItem(SYMBOLS_KEY, symbolStyle);
+    } catch {
+      // storage unavailable (private mode): symbol style applies for this session only
+    }
+    set({ symbolStyle });
   },
   grid: initialGrid,
   results: null,

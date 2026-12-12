@@ -329,6 +329,8 @@ function App() {
   const redo = useEditor((state) => state.redo);
   const theme = useEditor((state) => state.theme);
   const setTheme = useEditor((state) => state.setTheme);
+  const symbolStyle = useEditor((state) => state.symbolStyle);
+  const setSymbolStyle = useEditor((state) => state.setSymbolStyle);
   const tabs = useEditor((state) => state.tabs);
   const activeTabId = useEditor((state) => state.activeTabId);
   const openTab = useEditor((state) => state.openTab);
@@ -949,6 +951,26 @@ function App() {
       log("error", `SLD ${format.toUpperCase()} export failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, [grid, log]);
+
+  const downloadSldPdf = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const overlay = Boolean(grid.results?.load_flow);
+      const response = await fetch(`${base}/sld/export-pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, theme, overlay }),
+      });
+      if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
+      downloadBlob(await response.blob(), "voltengine-sld.pdf");
+      log("success", `Single-line diagram downloaded (PDF${overlay ? ", load-flow overlay" : ""}).`);
+    } catch (error) {
+      log("error", `SLD PDF export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase, theme]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
@@ -1604,6 +1626,7 @@ function App() {
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportXlsx()} title="Study results workbook (.xlsx): load flow + short circuit">XLSX</button>
             <button className="toolbar-btn" onClick={() => void downloadSld("svg")} title="Single-line diagram (.svg)">SLD SVG</button>
             <button className="toolbar-btn" onClick={() => void downloadSld("png")} title="Single-line diagram (.png, 2x)">SLD PNG</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void downloadSldPdf()} title="Single-line diagram (PDF, server-rendered; load-flow overlay when results exist)">SLD PDF</button>
           </div>
         </section>
         <section className="toolbar-group" aria-label="Help">
@@ -1611,6 +1634,10 @@ function App() {
           <div className="toolbar-row">
             <button className="toolbar-btn" onClick={() => setCommandOpen(true)}>Commands <kbd>Ctrl K</kbd></button>
             <button className="toolbar-btn" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? "Dark theme" : "Light theme"}</button>
+            <div className="symbol-toggle" role="group" aria-label="Symbol style">
+              <button aria-pressed={symbolStyle === "iec"} onClick={() => setSymbolStyle("iec")} title="IEC 60617 symbols">IEC 60617</button>
+              <button aria-pressed={symbolStyle === "ieee"} onClick={() => setSymbolStyle("ieee")} title="IEEE 315 symbols">IEEE 315</button>
+            </div>
           </div>
         </section>
       </div>
@@ -2174,6 +2201,7 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void exportBomFile("csv"); }}>Export BOM (CSV)</button>
         <button onClick={() => { setCommandOpen(false); void downloadSld("svg"); }}>Export SLD (SVG)</button>
         <button onClick={() => { setCommandOpen(false); void downloadSld("png"); }}>Export SLD (PNG)</button>
+        <button onClick={() => { setCommandOpen(false); void downloadSldPdf(); }}>Export SLD as PDF</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
         <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>
@@ -2192,6 +2220,7 @@ function App() {
         <button onClick={() => { setCommandOpen(false); setModeTab("home"); }}>Go to Home overview</button>
         <button onClick={() => { setCommandOpen(false); addNote(); }}>Add annotation note</button>
         <button onClick={() => { setCommandOpen(false); setTheme(theme === "light" ? "dark" : "light"); }}>Toggle light/dark theme</button>
+        <button onClick={() => { setCommandOpen(false); const next = symbolStyle === "iec" ? "ieee" : "iec"; setSymbolStyle(next); log("info", `Symbol set: ${next === "iec" ? "IEC 60617" : "IEEE 315"}.`); }}>Toggle IEC/IEEE symbol set</button>
         <button onClick={() => { setCommandOpen(false); undo(); }}>Undo <kbd>Ctrl Z</kbd></button>
         <button onClick={() => { setCommandOpen(false); redo(); }}>Redo <kbd>Ctrl Y</kbd></button>
       </div></div>}

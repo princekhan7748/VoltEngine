@@ -82,6 +82,14 @@ describe("editor store study results", () => {
     useEditor.getState().setTheme("light");
     expect(useEditor.getState().theme).toBe("light");
   });
+
+  it("defaults to IEC symbols and toggles to IEEE", () => {
+    expect(useEditor.getState().symbolStyle).toBe("iec");
+    useEditor.getState().setSymbolStyle("ieee");
+    expect(useEditor.getState().symbolStyle).toBe("ieee");
+    useEditor.getState().setSymbolStyle("iec");
+    expect(useEditor.getState().symbolStyle).toBe("iec");
+  });
 });
 
 describe("editor store workspace tabs", () => {

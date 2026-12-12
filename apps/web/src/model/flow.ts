@@ -32,6 +32,7 @@ export interface FlowNodeData extends Record<string, unknown> {
   elementId: string;
   elementKind: ElementKind | "annotation";
   label: string;
+  subtype?: string;
   text?: string;
   width?: number;
   rotation?: 0 | 90 | 180 | 270;
@@ -46,6 +47,7 @@ export interface FlowEdgeData extends Record<string, unknown> {
   loading?: number;
   switchId?: string;
   switchClosed?: boolean;
+  subtype?: string;
 }
 
 export type FlowNode = Node<FlowNodeData>;
@@ -91,7 +93,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
     node(bus.id, "bus", bus.name || bus.id, {
       x: bus.layout?.x ?? 100,
       y: bus.layout?.y ?? 100,
-    }, { width: bus.layout?.width ?? undefined, rotation: bus.layout?.rotation }),
+    }, { width: bus.layout?.width ?? undefined, rotation: bus.layout?.rotation, subtype: bus.kind ?? undefined }),
   );
   const edges: FlowEdge[] = [];
 
@@ -102,15 +104,16 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
     bus: string;
     layout: { x?: number; y?: number } | undefined;
     rotation?: 0 | 90 | 180 | 270;
+    subtype?: string;
   }> = [];
   (grid.external_grids ?? []).forEach((item: ExternalGrid) =>
     terminalNodes.push({ id: item.id, kind: "external_grid", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation }),
   );
   (grid.loads ?? []).forEach((item: Load) =>
-    terminalNodes.push({ id: item.id, kind: "load", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation }),
+    terminalNodes.push({ id: item.id, kind: "load", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation, subtype: item.kind }),
   );
   (grid.static_generators ?? []).forEach((item: StaticGenerator) =>
-    terminalNodes.push({ id: item.id, kind: "pv", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation }),
+    terminalNodes.push({ id: item.id, kind: "pv", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation, subtype: item.kind }),
   );
   (grid.generators ?? []).forEach((item: Generator) =>
     terminalNodes.push({ id: item.id, kind: "generator", name: item.name || item.id, bus: item.bus, layout: item.layout, rotation: item.layout?.rotation }),
@@ -123,7 +126,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
   );
 
   terminalNodes.forEach((item, index) => {
-    nodes.push(node(item.id, item.kind, item.name, equipmentLayout(item.layout, index), { rotation: item.rotation }));
+    nodes.push(node(item.id, item.kind, item.name, equipmentLayout(item.layout, index), { rotation: item.rotation, subtype: item.subtype }));
     const sw = relevantSwitch(grid, item.id, item.bus);
     edges.push({
       id: `connection-${item.id}`,
@@ -138,12 +141,13 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
         label: "",
         switchId: sw?.id,
         switchClosed: sw?.closed,
+        subtype: sw?.kind,
       },
     });
   });
 
   (grid.transformers ?? []).forEach((item: Transformer2W, index) => {
-    nodes.push(node(item.id, "transformer", item.name || item.id, equipmentLayout(item.layout, index), { rotation: item.layout?.rotation }));
+    nodes.push(node(item.id, "transformer", item.name || item.id, equipmentLayout(item.layout, index), { rotation: item.layout?.rotation, subtype: "2w" }));
     const hv = relevantSwitch(grid, item.id, item.hv_bus);
     const lv = relevantSwitch(grid, item.id, item.lv_bus);
     edges.push({
@@ -153,7 +157,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       target: item.id,
       sourceHandle: "bus-bottom",
       targetHandle: "hv",
-      data: { elementId: item.id, elementKind: "connection", label: "", switchId: hv?.id, switchClosed: hv?.closed },
+      data: { elementId: item.id, elementKind: "connection", label: "", switchId: hv?.id, switchClosed: hv?.closed, subtype: hv?.kind },
     });
     edges.push({
       id: `connection-${item.id}-lv`,
@@ -162,7 +166,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
       target: item.id,
       sourceHandle: "bus-top",
       targetHandle: "lv",
-      data: { elementId: item.id, elementKind: "connection", label: "", switchId: lv?.id, switchClosed: lv?.closed },
+      data: { elementId: item.id, elementKind: "connection", label: "", switchId: lv?.id, switchClosed: lv?.closed, subtype: lv?.kind },
     });
   });
 
@@ -182,6 +186,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
         label: item.name || item.id,
         switchId: sw?.id,
         switchClosed: sw?.closed,
+        subtype: sw?.kind,
       },
       label: layout?.waypoints?.length ? undefined : item.name || item.id,
     });
@@ -201,6 +206,7 @@ export function gridToFlow(grid: Grid): { nodes: FlowNode[]; edges: FlowEdge[] }
           label: item.name || "",
           switchId: item.id,
           switchClosed: item.closed,
+          subtype: item.kind,
         },
       });
     });

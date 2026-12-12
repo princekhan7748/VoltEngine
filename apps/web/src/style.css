@@ -336,6 +336,12 @@ kbd {
 .bus-node { position: relative; min-width: 150px; width: 180px; padding: 11px 8px; color: var(--text); text-align: center; }
 .bus-title { overflow: hidden; margin-bottom: 9px; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; letter-spacing: -.005em; }
 .busbar { height: 4px; border-radius: 2px; background: var(--accent); }
+.bus-node-dot { width: 12px; height: 12px; margin: 0 auto; border-radius: 50%; background: var(--accent); }
+.bus-node.selected .bus-node-dot { box-shadow: 0 0 0 1px var(--canvas), 0 0 0 3px var(--accent); }
+.symbol-toggle { display: inline-flex; overflow: hidden; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); }
+.symbol-toggle button { height: 30px; padding: 0 10px; border: 0; background: transparent; color: var(--body); font-size: 12px; font-weight: 550; white-space: nowrap; }
+.symbol-toggle button:hover { background: var(--panel-raised); color: var(--text); }
+.symbol-toggle button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-ink); font-weight: 650; }
 .bus-node.selected .busbar { box-shadow: 0 0 0 1px var(--canvas), 0 0 0 3px var(--accent); }
 .bus-node .result-badge { position: absolute; top: -13px; right: -12px; }
 .equipment-node { position: relative; display: flex; width: 116px; min-height: 86px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 7px; border: 1px solid var(--equip-border); border-radius: 9px; background: var(--equip-bg); color: var(--body); box-shadow: 0 2px 8px rgba(32, 38, 45, .07); }
@@ -345,6 +351,10 @@ kbd {
 .transformer-symbol span { position: absolute; left: 8px; width: 26px; height: 26px; border: 2px solid var(--purple); border-radius: 50%; }
 .transformer-symbol span:first-child { top: 1px; }
 .transformer-symbol span:last-child { bottom: 1px; }
+.transformer-symbol-ieee { width: 52px; height: 30px; }
+.transformer-symbol-ieee span { top: 2px; }
+.transformer-symbol-ieee span:first-child { left: 1px; }
+.transformer-symbol-ieee span:last-child { left: 25px; bottom: auto; }
 .equipment-node .result-badge { position: absolute; top: -6px; right: -8px; }
 .result-badge { display: inline-flex; align-items: center; min-height: 20px; padding: 2px 7px; border: 1px solid currentColor; border-radius: 999px; background: var(--panel); font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .result-badge.normal { color: var(--ok); }

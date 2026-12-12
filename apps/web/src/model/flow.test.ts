@@ -26,6 +26,23 @@ describe("flow model conversion", () => {
     expect(updated.buses?.find((item) => item.id === "bus-11kv")?.layout).toMatchObject({ x: 420, y: 180 });
   });
 
+  it("stamps node subtypes used for glyph variants", () => {
+    const flow = gridToFlow(sample);
+    expect(flow.nodes.find((item) => item.id === "tr-1")?.data.subtype).toBe("2w");
+    expect(flow.nodes.find((item) => item.id === "load-main")?.data.subtype).toBe("industrial");
+    expect(flow.nodes.find((item) => item.id === "load-mcc")?.data.subtype).toBe("motor");
+    expect(flow.nodes.find((item) => item.id === "pv-1")?.data.subtype).toBe("pv");
+    // Sample buses carry no kind, so no subtype is stamped (rendered as busbars).
+    expect(flow.nodes.find((item) => item.id === "bus-11kv")?.data.subtype).toBeUndefined();
+    const withNodeBus: Grid = {
+      ...sample,
+      buses: (sample.buses ?? []).map((bus) => bus.id === "bus-mcc" ? { ...bus, kind: "node" as const } : bus),
+    };
+    expect(gridToFlow(withNodeBus).nodes.find((item) => item.id === "bus-mcc")?.data.subtype).toBe("node");
+    // Switch kind rides on the connection edges that carry the switch.
+    expect(flow.edges.find((item) => item.data?.switchId)?.data?.subtype).toBe("CB");
+  });
+
   it("adds a line with usable electrical defaults between different buses", () => {
     const updated = addLine(sample, "bus-11kv", "bus-04kv");
     expect(updated.lines).toHaveLength((sample.lines ?? []).length + 1);

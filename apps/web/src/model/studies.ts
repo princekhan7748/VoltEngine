@@ -15,6 +15,9 @@ export type StudyActionId =
   | "run_contingency"
   | "run_time_series"
   | "run_opf"
+  | "dc_load_flow"
+  | "flow_sensitivities"
+  | "voltage_sensitivities"
   | "pv_curve"
   | "qv_curve"
   | "run_dynamics"
@@ -33,6 +36,9 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "run_contingency", label: "Contingency N-1", description: "Single-element outages vs the base case" },
   { id: "run_time_series", label: "Time series", description: "Load flow at 1.0× / 1.5× / 2.0× load snapshots" },
   { id: "run_opf", label: "OPF dispatch", description: "Cost-minimised generation dispatch" },
+  { id: "dc_load_flow", label: "DC load flow", description: "Lossless DC angles + branch flows (slack ref)" },
+  { id: "flow_sensitivities", label: "Flow sensitivities (PTDF)", description: "Branch-flow PTDF matrix vs bus injections" },
+  { id: "voltage_sensitivities", label: "Voltage sensitivities", description: "dV/dP and dV/dQ at injection buses" },
   { id: "pv_curve", label: "PV curve", description: "Load scaling to voltage collapse (nose point)" },
   { id: "qv_curve", label: "QV curve", description: "Bus voltage vs capacitive injection at the target bus" },
   { id: "run_dynamics", label: "Dynamics", description: "Classical swing-equation transient stability (1 s)" },
@@ -83,6 +89,12 @@ export function buildStudyRequest(
       };
     case "run_opf":
       return { endpoint: "/studies/opf", body: { grid } };
+    case "dc_load_flow":
+      return { endpoint: "/studies/dc-load-flow", body: { grid } };
+    case "flow_sensitivities":
+      return { endpoint: "/studies/sensitivities/flow", body: { grid } };
+    case "voltage_sensitivities":
+      return { endpoint: "/studies/sensitivities/voltage", body: { grid } };
     case "pv_curve":
       return { endpoint: "/studies/pv-curve", body: { grid, pack_id: packId, step: 0.25, max_factor: 2.5 } };
     case "qv_curve":
@@ -194,6 +206,44 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
       return [
         `OPF ${body.optimal ? "optimal" : "not optimal"} (converged: ${String(body.converged ?? "—")}).`,
         entries.length ? `Dispatch — ${entries.join(" · ")}` : "No dispatch returned.",
+      ];
+    }
+    case "dc_load_flow": {
+      const flows = Array.isArray(body.branch_flows) ? body.branch_flows : [];
+      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      return [
+        `DC load flow converged · slack ${String(body.slack_bus ?? "—")} · ${flows.length} branches`,
+        ...notes.slice(0, 3),
+      ];
+    }
+    case "flow_sensitivities": {
+      const ptdf = rec(body.ptdf);
+      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      return [
+        `PTDF computed for ${Object.keys(ptdf).length} branches (slack ref ${String(body.slack_bus ?? "—")})`,
+        ...notes.slice(0, 3),
+      ];
+    }
+    case "voltage_sensitivities": {
+      const dq = rec(body.dv_dq_pu_per_pu);
+      const entries: string[] = [];
+      for (const [bus, value] of Object.entries(dq)) {
+        const inner = rec(value);
+        const innerEntries = Object.entries(inner);
+        if (innerEntries.length) {
+          for (const [inj, v] of innerEntries.slice(0, 2)) entries.push(`${bus}/${inj} ${fmt(v, 4)}`);
+        } else {
+          entries.push(`${bus} ${fmt(value, 4)}`);
+        }
+        if (entries.length >= 3) break;
+      }
+      const injBuses = Array.isArray(body.injection_buses) ? body.injection_buses.map(String) : [];
+      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      return [
+        entries.length
+          ? `dV/dQ at injection buses: ${entries.slice(0, 3).join(" · ")}${injBuses.length ? ` (injection buses: ${injBuses.join(", ")})` : ""}`
+          : "dV/dQ at injection buses: no sensitivities returned.",
+        ...notes.slice(0, 3),
       ];
     }
     case "pv_curve": {
@@ -316,7 +366,7 @@ function toRows(value: unknown): Record<string, unknown>[] | null {
 /** Pick the first tabular array in a study payload for display. */
 export function extractTable(payload: unknown): AnalysisTable | null {
   const body = rec(payload);
-  for (const key of ["rows", "contingencies", "steps", "points", "violations", "buses"]) {
+  for (const key of ["rows", "contingencies", "steps", "points", "violations", "buses", "branch_flows", "ptdf", "dv_dq_pu_per_pu", "dv_dp_pu_per_pu"]) {
     const rows = toRows(body[key]);
     if (!rows) continue;
     const columns: string[] = [];
