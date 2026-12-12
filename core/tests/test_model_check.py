@@ -155,3 +155,36 @@ def test_missing_catalog_ref_summary(factory_grid):
     assert found[0].severity == "warning"
     assert found[0].value == 1.0
     assert "lines" in found[0].message
+
+
+def test_dangling_bus_warns(factory_grid):
+    from voltengine.cgm.models import Bus
+
+    grid = _copy(factory_grid)
+    grid.buses.append(Bus(id="bus-dead", vn_kv=0.4))
+    found = _by_rule(check_model(grid), "model_check.dangling_bus")
+    assert [v.element for v in found] == ["bus-dead"]
+    assert found[0].severity == "warning"
+
+
+def test_open_switch_on_in_service_line_warns(factory_grid):
+    from voltengine.cgm.models import Switch
+
+    grid = _copy(factory_grid)
+    line = grid.lines[0]
+    grid.switches.append(
+        Switch(id="sw-open", bus=line.from_bus, element_type="line", element=line.id, closed=False)
+    )
+    found = _by_rule(check_model(grid), "model_check.open_switch")
+    assert [v.element for v in found] == ["sw-open"]
+    # Closed switch on the same line does not warn.
+    next(s for s in grid.switches if s.id == "sw-open").closed = True
+    assert _by_rule(check_model(grid), "model_check.open_switch") == []
+
+
+def test_islanded_generation_warns(factory_grid):
+    grid = _copy(factory_grid)
+    grid.transformers[0].in_service = False  # PV island at 0.4 kV buses
+    found = _by_rule(check_model(grid), "model_check.islanded_generation")
+    assert [v.element for v in found] == ["bus-04kv"]
+    assert found[0].severity == "warning"

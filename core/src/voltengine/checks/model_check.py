@@ -277,4 +277,75 @@ def check_model(grid: VoltGrid) -> list[Violation]:
                 )
             )
 
+    # --- Topology checks (C3): dangling buses, open switches, islanded generation.
+    blocked_lines = {
+        s.element for s in grid.switches if not s.closed and s.element_type == "line"
+    }
+    blocked_trafos = {
+        s.element for s in grid.switches if not s.closed and s.element_type == "transformer"
+    }
+    active_branch_degree: dict[str, int] = {bus.id: 0 for bus in grid.buses if bus.in_service}
+    for line in grid.lines:
+        if line.in_service and line.id not in blocked_lines:
+            for bid in (line.from_bus, line.to_bus):
+                if bid in active_branch_degree:
+                    active_branch_degree[bid] += 1
+    for trafo in grid.transformers:
+        if trafo.in_service and trafo.id not in blocked_trafos:
+            for bid in (trafo.hv_bus, trafo.lv_bus):
+                if bid in active_branch_degree:
+                    active_branch_degree[bid] += 1
+    attached: dict[str, int] = {bid: 0 for bid in active_branch_degree}
+    for collection in ("loads", "static_generators", "generators", "storages", "shunts"):
+        for el in getattr(grid, collection):
+            if el.in_service and el.bus in attached:
+                attached[el.bus] += 1
+    for bus in grid.buses:
+        if not bus.in_service:
+            continue
+        if active_branch_degree.get(bus.id, 0) == 0 and attached.get(bus.id, 0) == 0:
+            violations.append(
+                _violation(
+                    "model_check.dangling_bus", bus.id, "warning", 0.0, 1.0,
+                    f"Bus {bus.id!r} is dangling: no in-service branch and no "
+                    "attached element connects to it.",
+                )
+            )
+
+    element_by_id = {
+        **{el.id: el for el in grid.lines},
+        **{el.id: el for el in grid.transformers},
+    }
+    for switch in grid.switches:
+        if switch.closed:
+            continue
+        target = element_by_id.get(switch.element)
+        if switch.element_type in ("line", "transformer") and target is not None and target.in_service:
+            violations.append(
+                _violation(
+                    "model_check.open_switch", switch.id, "warning", 0.0, 1.0,
+                    f"Switch {switch.id!r} is open: in-service "
+                    f"{switch.element_type} {switch.element!r} is disconnected "
+                    "by an open breaker/disconnector.",
+                )
+            )
+
+    # Islanded generation: in-service PQ generation whose bus cannot reach a
+    # voltage-regulating source (external grid / slack), so it floats.
+    isolated = set(_isolated_buses(grid))
+    gen_buses = {
+        gen.bus
+        for gen in (*grid.static_generators, *grid.generators)
+        if gen.in_service and not getattr(gen, "slack", False)
+    }
+    for bus_id in sorted(gen_buses & isolated):
+        violations.append(
+            _violation(
+                "model_check.islanded_generation", bus_id, "warning", 0.0, 1.0,
+                f"Bus {bus_id!r} has in-service generation but no path to an "
+                "external grid or slack source; the island cannot regulate "
+                "voltage/frequency in a load-flow solve.",
+            )
+        )
+
     return violations

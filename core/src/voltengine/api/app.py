@@ -440,6 +440,40 @@ def dynamics(payload: dict) -> dict:
     )
 
 
+@app.post("/studies/scop-f")
+def scopf_endpoint(payload: dict) -> dict:
+    """Security-constrained OPF: base OPF + N-1 screening + corrective redispatch (D6)."""
+    from voltengine.solvers.scopf import run_scopf
+
+    grid = _parse_grid(payload)
+    try:
+        result = run_scopf(
+            grid,
+            costs=payload.get("costs"),
+            rules=_rules_for(payload, grid),
+            max_iterations=int(payload.get("max_iterations", 10)),
+            check_n_minus_1_1=bool(payload.get("check_n_minus_1_1")),
+            max_pairs=int(payload.get("max_pairs", 50)),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # StudyResults payloads are not JSON-serialisable dicts; summarise the base.
+    result = dict(result)
+    base_opf = result.get("base_opf") or {}
+    if hasattr(base_opf.get("load_flow"), "model_dump"):
+        base_opf = {**base_opf, "load_flow_converged": bool(base_opf["load_flow"].converged)}
+        result["base_opf"] = base_opf
+    screen = result.get("screening_after") or {}
+    result["screening_after"] = {
+        "base": screen.get("base"),
+        "contingencies": [
+            {k: v for k, v in case.items() if k != "violations"}
+            for case in screen.get("contingencies", [])
+        ],
+    }
+    return result
+
+
 @app.post("/studies/dc-load-flow")
 def dc_load_flow_endpoint(payload: dict) -> dict:
     """DC (linearised) load flow: bus angles and branch MW flows."""
@@ -796,6 +830,27 @@ def import_raw(payload: dict) -> dict:
         "warnings": report.get("warnings", []),
         "skipped_sections": {str(k): v for k, v in report.get("skipped_sections", {}).items()},
     }
+
+
+@app.post("/sld/export-pdf")
+def export_sld_pdf(payload: dict) -> Response:
+    """Vector SLD export as PDF (theme-aware; optional load-flow overlays, C4)."""
+    from voltengine.reporting.sld_pdf import render_sld_pdf
+
+    grid = _parse_grid(payload)
+    try:
+        data = render_sld_pdf(
+            grid,
+            theme=str(payload.get("theme", "light")),
+            overlay=bool(payload.get("overlay")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="voltengine-sld.pdf"'},
+    )
 
 
 @app.post("/results/export-xlsx")
