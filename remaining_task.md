@@ -35,11 +35,11 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | 4 | Standards Pack Manager install/switch from repo | [x] | Install/update/validate/rollback from a local repo-checkout folder or .zip (`packs/installer.py`, `/packs/install|rollback|backups`), version/hash aware, backups kept; switch via existing pack dropdown. No network fetch — source is a local clone/folder. |
 | 5 | Global `Ctrl+K` command palette | [x] | Implemented. |
 | 6 | 100% offline desktop runtime | [x] | Tauri + local sidecar; no network dependency. |
-| 7 | Switchable IEC 60617 / IEEE 315 symbol libraries (2W/3W, motors, breakers, BESS…) | [~] | One custom IEC-style set; no standard switcher, no 3W transformer, no motor/CT/PT/fuse elements. |
-| 8 | Orthogonal snap-to-port routing + live connectivity validation | [~] | Handles + smooth-step edges + grid snap; no orthogonal routing rule or topology validation. |
+| 7 | Switchable IEC 60617 / IEEE 315 symbol libraries (2W/3W, motors, breakers, BESS…) | [~] | IEC/IEEE switcher done (session 8): `SymbolStyle` in store (persisted `voltengine-symbols`, default IEC), toolbar toggle + palette entry; differing glyphs for CB/LBS/DS, motor-load (circle+M), IEEE side-by-side 2W transformer, bus node dot. Still missing: 3W transformer, CT/PT/fuse elements (no such schema element types); transformer handles unchanged in IEEE (accepted simplification). |
+| 8 | Orthogonal snap-to-port routing + live connectivity validation | [~] | Topology validation done (session 8): `model_check.dangling_bus/open_switch/islanded_generation` (core tests). Routing = React Flow smooth-step edges + grid snap (no dedicated SS7-style router). |
 | 9 | Live result badges (p.u., %, kA) | [x] | Verified on canvas. |
-| 10 | SVG / PDF vector SLD exports | [ ] | Compliance PDF exists, but no SLD vector export. |
-| 11 | Balanced AC/DC Newton-Raphson load flow | [~] | AC only; no DC load flow. |
+| 10 | SVG / PDF vector SLD exports | [x] | SVG+PNG from canvas (`model/sldExport.ts`, session 7). PDF done (session 8): `reporting/sld_pdf.py` (reportlab, light/dark theme, optional load-flow overlay, A4/A3 auto-fit), `POST /sld/export-pdf`, web "SLD PDF" button + palette entry; `test_sld_pdf.py` 4 passed. |
+| 11 | Balanced AC/DC Newton-Raphson load flow | [x] | AC (pandapower NR) + DC load flow core (`solvers/dc_load_flow.py`, session 7) with web Study action (session 8, `dc_load_flow` in `model/studies.ts`). |
 | 12 | IEC 60909 + ANSI short circuit + breaker interrupting duty | [~] | IEC validated; ANSI now has decrement interrupting duty (screening fit, A6); duty table exists. |
 | 13 | Automated cable sizing + voltage-drop checks | [x] | Done (session 7, A5): auto cable selection with ampacity/drop/SC checks + apply. |
 | 14 | Zero-reentry BOM, multi-currency (USD/EUR/GBP/INR/BDT/AED), Excel/CSV | [~] | USD/EUR/BDT; BOM is JSON; XLSX is results-only, no BOM workbook/CSV. |
@@ -48,7 +48,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | 17 | Multi-language fault/overload/non-convergence explainer | [ ] | No LLM backend or chat panel. |
 | 18 | Prompt-to-substation SLD generation with verification loop | [ ] | MCP tools only; no LangGraph/agent. |
 
-**Score:** 8 done · 8 partial · 2 missing. The MVP is roughly half-built.
+**Score:** 10 done · 6 partial · 2 missing.
 
 ---
 
@@ -76,22 +76,22 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 
 ### C. SLD / canvas
 
-- [ ] **C1. IEEE Std 315 symbol set + IEC/IEEE switcher.**
-- [ ] **C2. Missing equipment graphics:** 3-winding transformer, motor, CT/PT, fuse, disconnect, busbar variants.
-- [ ] **C3. Orthogonal snap-to-port routing + connectivity/topology validation** (dangling bus, island warning, open breaker).
-- [~] **C4. SVG / PDF SLD vector export** (theme-aware, optional result overlays, print layout). — SVG+PNG done (session 7): `model/sldExport.ts` builds a schematic SVG from the canvas layout (bus bars, transformer/generator/load/storage symbols, line labels, annotations), toolbar/palette downloads, PNG at 2x via canvas; unit tests + E2E pass. PDF export, theme-aware colours and result overlays still missing.
+- [~] **C1. IEEE Std 315 symbol set + IEC/IEEE switcher.** — Switcher + differing glyphs done (session 8, delegated web unit, lead-verified): `SymbolStyle` in `store.ts` persisted to localStorage (`voltengine-symbols`, default `"iec"`), toolbar toggle + palette command; `diagram.tsx` `SymbolIcon` renders IEC vs IEEE CB/LBS/DS, IEEE side-by-side transformer (handles unchanged — accepted simplification), motor-load circle+M; `FlowNodeData.subtype`/`FlowEdgeData.subtype` threaded from `gridToFlow`. Limitations: symbol style is not passed to the server PDF endpoint (PDF always uses IEC-style glyphs drawn in reportlab); no CT/PT/fuse/disconnect node types (schema has none).
+- [~] **C2. Missing equipment graphics:** 3-winding transformer, motor, CT/PT, fuse, disconnect, busbar variants. — Motor-load glyph + bus node dot done (session 8, same batch as C1). 3-winding transformer, CT/PT, fuse, disconnect and busbar variants still missing — the VoltGrid schema has no such element types, so this needs schema additions first.
+- [~] **C3. Orthogonal snap-to-port routing + connectivity/topology validation** (dangling bus, island warning, open breaker). — Topology validation done (session 8): `checks/model_check.py` gains `model_check.dangling_bus`, `model_check.open_switch`, `model_check.islanded_generation` (blocked sets from open switches); `core/tests/test_model_check.py` 15 passed. Orthogonal routing remains React Flow smooth-step + grid snap (no dedicated router).
+- [x] **C4. SVG / PDF SLD vector export** (theme-aware, optional result overlays, print layout). — SVG+PNG done (session 7): `model/sldExport.ts` builds a schematic SVG from the canvas layout (bus bars, transformer/generator/load/storage symbols, line labels, annotations), toolbar/palette downloads, PNG at 2x via canvas; unit tests + E2E pass. PDF done (session 8): `reporting/sld_pdf.py` (reportlab; buses/transformers/external grids/generators/static gens/BESS/loads/shunts/switches/annotations/edges/labels; `theme="light"|"dark"`; optional load-flow overlay from `grid.results["load_flow"]`; A4 landscape, A3 if scale < 0.25) + `POST /sld/export-pdf` (`application/pdf`, `voltengine-sld.pdf`) + web "SLD PDF" button/palette entry; `core/tests/test_sld_pdf.py` 4 passed.
 - [ ] **C5. DXF import/export** via `ezdxf` (Phase 2, but needed for MEP handoff).
 - [ ] **C6. ELK.js auto-layout** for imported PSS/E RAW; current custom layout is only a placeholder comparison.
 - [ ] **C7. Large-network canvas performance** — viewport culling/virtualization, 1k+ node target.
 
 ### D. Analysis depth
 
-- [~] **D1. DC load flow.** — Core done (session 7): `solvers/dc_load_flow.py` (P=Bθ, slack balance, branch flows) + `POST /studies/dc-load-flow`, hand-checked 2-bus in `test_dc_sensitivities_line_constants.py`. Web Study action still pending.
+- [x] **D1. DC load flow.** — Core done (session 7): `solvers/dc_load_flow.py` (P=Bθ, slack balance, branch flows) + `POST /studies/dc-load-flow`, hand-checked 2-bus in `test_dc_sensitivities_line_constants.py`. Web Study action added (session 8): `dc_load_flow` in `model/studies.ts` with branch-flow summarizer.
 - [ ] **D2. OpenDSS 3-phase unbalanced power flow** + IEEE 519 harmonic compliance (current harmonics is a screening scan).
 - [ ] **D3. PyPSA 8760-hour DER/BESS techno-economic optimization + hosting capacity.**
 - [ ] **D4. ANDES RMS transient stability** with saved event scenarios (fault/clear/trip), plots, GPL isolation. Current dynamics = classical swing only.
-- [~] **D5. Sensitivity analysis** (dV/dQ, flow sensitivities) from the Jacobian. — Core done (session 7): PTDF flow sensitivities from DC B′ inverse + finite-difference dV/dP/dQ around AC LF (`solvers/sensitivities.py`, `/studies/sensitivities/{flow,voltage}`), signs/cap hand-checked. Web buttons pending.
-- [ ] **D6. N-1-1 / corrective actions / security-constrained OPF.** Current N-1 and OPF are basic.
+- [x] **D5. Sensitivity analysis** (dV/dQ, flow sensitivities) from the Jacobian. — Core done (session 7): PTDF flow sensitivities from DC B′ inverse + finite-difference dV/dP/dQ around AC LF (`solvers/sensitivities.py`, `/studies/sensitivities/{flow,voltage}`), signs/cap hand-checked. Web actions added (session 8): `flow_sensitivities` + `voltage_sensitivities` in `model/studies.ts` with PTDF / dV-dQ table extraction.
+- [~] **D6. N-1-1 / corrective actions / security-constrained OPF.** Current N-1 and OPF are basic. — SCOPF core done (session 8): `solvers/scopf.py::run_scopf` (base OPF dispatch → N-1 screening → PTDF corrective redispatch with balanced preventive rebalance, damped steps + undamped polish near limit → optional N-1-1 screen), `POST /studies/scop-f`; `core/tests/test_scopf.py` 2 passed (insecure base secured by redispatch, endpoint + N-1-1 screen). Method is a heuristic corrective-redispatch loop, not a full LP SCOPF; web UI pending.
 - [~] **D7. Line-constants calculator** (tower/cable geometry → R/X/B). — Core done (session 7): `solvers/line_constants.py` (overhead GMD + Carson zero-seq + potential-coefficient capacitance; concentric cable), `POST /studies/line-constants`, hand-value tests. Web form pending.
 - [ ] **D8. RAW export + CGMES import** (RAW import exists).
 
