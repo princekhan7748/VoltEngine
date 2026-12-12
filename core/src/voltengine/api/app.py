@@ -440,6 +440,125 @@ def dynamics(payload: dict) -> dict:
     )
 
 
+@app.post("/studies/dynamics-andes")
+def dynamics_andes(payload: dict) -> dict:
+    """ANDES RMS transient stability (optional GPL dependency, extra ``dynamics``)."""
+    from voltengine.solvers.dynamics_andes import run_andes
+
+    grid = _parse_grid(payload)
+    try:
+        return run_andes(
+            grid,
+            payload.get("events"),
+            tf=float(payload.get("tf", payload.get("t_end_s", 10.0))),
+            dt=float(payload.get("dt", payload.get("dt_s", 0.01))),
+            base_mva=float(payload.get("base_mva", 100.0)),
+            machine_params=payload.get("machine_params"),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/opendss")
+def opendss_load_flow(payload: dict) -> dict:
+    """OpenDSS 3-phase unbalanced load flow (optional dependency, extra ``opendss``)."""
+    from voltengine.solvers.opendss_lf import run_opendss_load_flow
+
+    grid = _parse_grid(payload)
+    try:
+        return run_opendss_load_flow(grid, phases=str(payload.get("phases", "ABC")))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/ieee519")
+def ieee519(payload: dict) -> dict:
+    """IEEE 519 harmonic-current compliance at a point of common coupling."""
+    from voltengine.solvers.ieee519 import ieee519_compliance
+
+    try:
+        harmonics = {
+            int(order): float(pct)
+            for order, pct in dict(payload.get("harmonic_currents_pct") or {}).items()
+        }
+        return ieee519_compliance(
+            float(payload["isc_ka"]),
+            float(payload["il_ka"]),
+            harmonics,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/export/raw")
+def export_raw(payload: dict) -> Response:
+    """VoltGrid as PSS(R)E RAW v36 text download (exporter notes as @! comments)."""
+    from voltengine.solvers.raw_export import grid_to_raw_text
+
+    grid = _parse_grid(payload)
+    text, notes = grid_to_raw_text(grid)
+    if notes:
+        header = "".join(f"@! VoltEngine export note: {note}\n" for note in notes)
+        text = header + text
+    return Response(
+        content=text,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="voltengine.raw"'},
+    )
+
+
+@app.post("/report/docx")
+def report_docx(payload: dict) -> Response:
+    """DOCX engineering report (SLD schematic, LF, SC, cables, arc flash, violations)."""
+    from voltengine.reporting.docx_report import build_docx_report
+
+    grid = _parse_grid(payload)
+    pack = None
+    bom_result = None
+    if payload.get("pack_id") or payload.get("currency"):
+        pack = _resolve_pack_for_bom(payload, grid)
+        currency = payload.get("currency") or _default_currency(pack)
+        bom_result = generate_bom(grid, pack, currency)
+    try:
+        data = build_docx_report(grid, pack=pack, bom=bom_result)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": 'attachment; filename="voltengine-report.docx"'},
+    )
+
+
+@app.post("/packs/rates/update")
+def packs_rates_update(payload: dict) -> dict:
+    """Update one rate-card item in a pack directory on disk (E2).
+
+    Local-sidecar trust boundary: ``pack_dir`` must be an existing pack
+    directory on this machine (project-pinned copy or standards pack).
+    """
+    from voltengine.packs.rates_editor import update_rate
+
+    try:
+        entry = update_rate(
+            payload["pack_dir"],
+            str(payload["currency"]),
+            str(payload["item_id"]),
+            material_cost=payload.get("material_cost"),
+            installation_cost=payload.get("installation_cost"),
+            unit=payload.get("unit"),
+            source_note=payload.get("source_note"),
+        )
+    except (KeyError, TypeError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"pack_dir": payload["pack_dir"], "currency": payload["currency"],
+            "item_id": payload["item_id"], "entry": entry}
+
+
 @app.post("/studies/scop-f")
 def scopf_endpoint(payload: dict) -> dict:
     """Security-constrained OPF: base OPF + N-1 screening + corrective redispatch (D6)."""

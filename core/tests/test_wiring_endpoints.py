@@ -1,0 +1,89 @@
+"""Endpoint wiring for D2/D4-adjacent batches: OpenDSS, IEEE 519, RAW
+export, DOCX report, rate-card update."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from voltengine.api.app import app
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "factory_substation.volt.json"
+SOURCE_PACK = Path(__file__).resolve().parents[2] / "standards" / "packs" / "pack-iec-global"
+
+
+def _factory() -> dict:
+    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+
+@pytest.fixture()
+def client():
+    return TestClient(app)
+
+
+def test_export_raw_endpoint(client):
+    response = client.post("/export/raw", json={"grid": _factory()})
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == 'attachment; filename="voltengine.raw"'
+    assert "BEGIN BUS DATA" in response.text
+    assert response.text.rstrip().endswith("Q")
+
+
+def test_report_docx_endpoint(client):
+    response = client.post("/report/docx", json={"grid": _factory()})
+    assert response.status_code == 200
+    assert response.content[:2] == b"PK"
+    assert "docx" in response.headers["content-disposition"]
+
+
+def test_ieee519_endpoint(client):
+    response = client.post(
+        "/studies/ieee519",
+        json={
+            "isc_ka": 5.0,
+            "il_ka": 0.5,
+            "harmonic_currents_pct": {"5": 30.0, "7": 1.0},
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["overall_pass"] is False  # 30% at h5 blows any 519 row
+    assert body["per_order"]["5"]["pass"] is False
+
+
+def test_ieee519_endpoint_bad_payload(client):
+    response = client.post("/studies/ieee519", json={"isc_ka": 5.0})
+    assert response.status_code == 400
+
+
+def test_opendss_endpoint(client):
+    response = client.post("/studies/opendss", json={"grid": _factory()})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["converged"] is True
+    assert "bus-11kv" in body["bus_voltages"]
+
+
+def test_rates_update_endpoint(tmp_path, client):
+    pack_dir = tmp_path / "packs" / "pack-iec-global"
+    shutil.copytree(SOURCE_PACK, pack_dir)
+    response = client.post(
+        "/packs/rates/update",
+        json={
+            "pack_dir": str(pack_dir),
+            "currency": "USD",
+            "item_id": "cb-mccb-100",
+            "material_cost": 42.0,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["entry"]["material_cost"] == 42.0
+
+    bad = client.post(
+        "/packs/rates/update",
+        json={"pack_dir": str(pack_dir), "currency": "USD", "item_id": "nope",
+              "material_cost": 1.0},
+    )
+    assert bad.status_code == 400
