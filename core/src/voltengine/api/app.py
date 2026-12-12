@@ -460,7 +460,17 @@ def motor_start(payload: dict) -> dict:
 
 @app.post("/checks/arc-flash")
 def arc_flash(payload: dict) -> dict:
-    """IEEE 1584 (2002 model) incident-energy estimate per bus."""
+    """IEEE 1584 incident-energy estimate per bus.
+
+    ``edition`` selects the model: ``"2002"`` (default, screening closed-form)
+    or ``"2018"`` (electrode configuration, enclosure correction, average +
+    reduced arcing-current cases; see checks/arc_flash_2018.py). 2018 options:
+    ``electrode_configuration`` (VCB/VCBB/HCB/VOA/HOA, default VCB),
+    ``gap_mm``, ``working_distance_mm``, ``enclosure_mm`` [h, w, d] (defaults
+    from IEEE 1584-2018 Table 8 by voltage class), ``clearing_times`` and
+    ``clearing_times_min`` ({bus_id: seconds}; reduced case reuses the average
+    clearing time when not given).
+    """
     grid = _parse_grid(payload)
     sc = run_short_circuit(
         grid,
@@ -470,12 +480,43 @@ def arc_flash(payload: dict) -> dict:
     )
     if not sc.converged:
         raise HTTPException(status_code=400, detail={"errors": sc.messages})
+    if str(payload.get("edition", "2002")).lower() == "2018":
+        from voltengine.checks.arc_flash_2018 import arc_flash_2018, typical_geometry
+
+        config = str(payload.get("electrode_configuration", "VCB")).upper()
+        enclosure = payload.get("enclosure_mm")
+        clearing = payload.get("clearing_times") or {}
+        clearing_min = payload.get("clearing_times_min") or {}
+        buses = {bus.id: bus for bus in grid.buses}
+        rows = []
+        for bus_id, sc_row in sorted((sc.short_circuit or {}).items()):
+            bus = buses.get(bus_id)
+            voc_kv = float(getattr(bus, "vn_kv", 0.0) or 0.0)
+            if voc_kv <= 0 or not sc_row.ikss_ka:
+                rows.append({"bus_id": bus_id, "edition": "2018", "error": "no bus voltage or fault current"})
+                continue
+            typical = typical_geometry(voc_kv)
+            try:
+                result = arc_flash_2018(
+                    voc_kv=voc_kv,
+                    bolted_fault_ka=float(sc_row.ikss_ka),
+                    gap_mm=float(payload.get("gap_mm") or typical["gap_mm"]),
+                    working_distance_mm=float(payload.get("working_distance_mm") or typical["working_distance_mm"]),
+                    electrode_configuration=config,
+                    enclosure_mm=tuple(float(v) for v in enclosure) if enclosure else typical["enclosure_mm"],
+                    clearing_time_s=float(clearing.get(bus_id, payload.get("default_time_s", 0.2))),
+                    clearing_time_min_s=float(clearing_min[bus_id]) if bus_id in clearing_min else None,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            rows.append({"bus_id": bus_id, **result})
+        return {"rows": rows, "edition": "2018", "solver": sc.solver}
     rows = arc_flash_at_buses(
         grid, sc,
         clearing_times=payload.get("clearing_times"),
         default_time_s=float(payload.get("default_time_s", 0.2)),
     )
-    return {"rows": rows}
+    return {"rows": rows, "edition": "2002", "solver": sc.solver}
 
 
 @app.post("/checks/tcc")

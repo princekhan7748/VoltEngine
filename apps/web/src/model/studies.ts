@@ -38,7 +38,7 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "run_dynamics", label: "Dynamics", description: "Classical swing-equation transient stability (1 s)" },
   { id: "harmonic_scan", label: "Harmonic scan", description: "Illustrative 5th/7th injections at the target bus → THD" },
   { id: "motor_starting", label: "Motor starting", description: "Starting voltage dip for a motor at the target bus" },
-  { id: "arc_flash", label: "Arc flash", description: "IEEE 1584 incident-energy estimate per bus" },
+  { id: "arc_flash", label: "Arc flash", description: "IEEE 1584-2018 incident energy + boundary per bus" },
   { id: "breaker_duty", label: "Breaker duty", description: "Switch fault duty vs breaker ratings" },
   { id: "cable_sizing", label: "Auto-size cables", description: "Next cable size for ampacity, voltage drop + SC withstand" },
   { id: "areas", label: "Area summary", description: "Load/generation totals for the whole grid as one area" },
@@ -109,7 +109,7 @@ export function buildStudyRequest(
         },
       };
     case "arc_flash":
-      return { endpoint: "/checks/arc-flash", body: { grid, case: options.faultCase } };
+      return { endpoint: "/checks/arc-flash", body: { grid, case: options.faultCase, edition: "2018", electrode_configuration: "VCB" } };
     case "breaker_duty":
       return {
         endpoint: "/report/duty",
@@ -245,9 +245,14 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         const bestEnergy = best ? (num(best.incident_energy_cal_cm2) ?? -1) : -1;
         return energy > bestEnergy ? row : best;
       }, null);
+      const is2018 = body.edition === "2018";
       return [
-        `${rows.length} bus(es) estimated (IEEE 1584-2002 model — labelled estimate, not the 2018 revision).`,
-        worst ? `Highest incident energy: ${String(worst.bus_id ?? "?")} ${fmt(worst.incident_energy_cal_cm2)} cal/cm².` : "No arc-flash rows.",
+        is2018
+          ? `${rows.length} bus(es) estimated (IEEE 1584-2018 model, VCB electrodes, Table 8 geometry defaults; average + reduced arcing-current cases).`
+          : `${rows.length} bus(es) estimated (IEEE 1584-2002 screening model).`,
+        worst
+          ? `Highest incident energy: ${String(worst.bus_id ?? "?")} ${fmt(worst.incident_energy_cal_cm2)} cal/cm²${is2018 ? ` · boundary ${fmt(worst.arc_flash_boundary_mm, 0)} mm · PPE category ${String(worst.ppe_category ?? "—")} (governing: ${String(worst.governing_case ?? "average")})` : ""}.`
+          : "No arc-flash rows.",
       ];
     }
     case "breaker_duty": {

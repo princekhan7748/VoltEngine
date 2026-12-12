@@ -42,7 +42,7 @@ export const MCP_TOOLS: McpTool[] = [
   { name: "run_dynamics", description: "Classical transient stability (swing equations)" },
   { name: "harmonic_scan", description: "Harmonic frequency scan → voltage THD" },
   { name: "motor_starting", description: "Motor starting voltage dip at a bus" },
-  { name: "arc_flash", description: "IEEE 1584 incident-energy estimate per bus" },
+  { name: "arc_flash", description: "IEEE 1584-2018 incident-energy estimate per bus" },
   { name: "breaker_duty", description: "Breaker duty table from a short-circuit run" },
   { name: "size_cables", description: "Auto-size cables: ampacity + voltage drop + SC withstand" },
 ];

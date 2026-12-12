@@ -1,13 +1,12 @@
 """IEEE 1584 incident-energy estimates at buses.
 
 IMPORTANT: this module implements the **IEEE 1584-2002** empirical model
-(closed-form equations from the 2002 edition). The active standards pack
-(pack-ansi-us / pack-iec-global) declares ``arc_flash_standard: IEEE_1584_2018``
-in ``pack.volt.json``; this code is **not** the 2018 revision. The 2018 model
-requires electrode-configuration interrogation (VCB/VRC/HCB ...), arcing-current
-variance terms and table-driven coefficients that are not implemented here.
-These results are order-of-magnitude screening estimates only -- never for PPE
-selection or compliance work.
+(closed-form equations from the 2002 edition) as a screening estimate. The
+**IEEE 1584-2018** model (electrode configurations, enclosure correction,
+arcing-current variation) is implemented separately in ``arc_flash_2018.py``
+and selected per-request with ``edition: "2018"`` on ``POST /checks/arc-flash``.
+These 2002 results are order-of-magnitude screening estimates only -- never
+for PPE selection or compliance work.
 
 Formulas (IEEE 1584-2002), incident energy E in J/cm^2:
 

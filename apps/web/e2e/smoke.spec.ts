@@ -142,6 +142,15 @@ test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
   expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
 });
 
+test("arc flash study runs the IEEE 1584-2018 model", async ({ page }) => {
+  await gotoApp(page);
+  const row = page.locator(".tool-row").filter({ has: page.getByText("Arc flash", { exact: true }) });
+  await row.locator("button").first().click();
+  await expect(page.locator(".analysis-wrap")).toContainText("IEEE 1584-2018", { timeout: 60_000 });
+  await expect(page.locator(".analysis-wrap")).toContainText("PPE category");
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
 test("theme toggle persists to dark mode", async ({ page }) => {
   await gotoApp(page);
   await page.locator(".statusbar .mini-button").click();
