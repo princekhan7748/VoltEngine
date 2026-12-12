@@ -35,7 +35,9 @@ def test_ansi_hand_calculation():
     duty = result.short_circuit["bus-11kv"]
     assert duty.ikss_ka == pytest.approx(13.122, abs=0.01)
     assert duty.ip_ka is not None and duty.ip_ka > duty.ikss_ka
-    assert duty.ith_ka is None  # decrement not modelled
+    assert duty.ith_ka is not None and duty.ith_ka > duty.ikss_ka  # A6: thermal duty with DC decay
+    assert duty.interrupting_ka is not None and duty.interrupting_ka > 0
+    assert duty.local_generation_fraction == pytest.approx(0.0, abs=1e-9)  # remote source only
 
 
 def test_ansi_dispatch_via_pack_rules():

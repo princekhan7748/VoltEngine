@@ -240,6 +240,13 @@ class ShortCircuitBusResult(_Base):
     ip_ka: float | None = None
     ith_ka: float | None = None
     skss_mw: float | None = None
+    interrupting_ka: float | None = Field(
+        default=None, description="ANSI C37.010 asymmetrical interrupting duty at contact parting (ANSI path only, A6)"
+    )
+    local_generation_fraction: float | None = Field(
+        default=None,
+        description="Share of fault current from local synchronous machines (ANSI decrement split, A6)",
+    )
 
 
 class Violation(_Base):

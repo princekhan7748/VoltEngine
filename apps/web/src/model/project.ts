@@ -70,6 +70,63 @@ export type PackBackup = {
   name: string;
 };
 
+export type GitBranch = {
+  name: string;
+  current: boolean;
+  commit?: string | null;
+};
+
+export type GitBranches = {
+  current: string;
+  branches: GitBranch[];
+};
+
+export type DiffValueChange = { old?: unknown; new?: unknown };
+
+export type GridDiffAddedEntry = { list: string; id: string; name?: string | null };
+export type GridDiffRemovedEntry = { list: string; id: string; name?: string | null };
+export type GridDiffChangedEntry = {
+  list: string;
+  id: string;
+  name?: string | null;
+  changes?: Record<string, DiffValueChange>;
+  moved?: boolean;
+};
+
+export type GridDiff = {
+  grid_changes?: Record<string, DiffValueChange>;
+  added?: GridDiffAddedEntry[];
+  removed?: GridDiffRemovedEntry[];
+  changed?: GridDiffChangedEntry[];
+  summary?: string;
+  has_changes?: boolean;
+};
+
+export type GitDiffFile = {
+  file: string;
+  deleted: boolean;
+  diff: GridDiff | null;
+};
+
+export type GitDiff = {
+  ref: string;
+  files: GitDiffFile[];
+  new_files: string[];
+};
+
+export type ProjectSearchMatch = {
+  scenario_id: string | null;
+  list: string;
+  id: string;
+  name?: string | null;
+};
+
+export type ProjectSearchResult = {
+  query: string;
+  matches: ProjectSearchMatch[];
+  truncated: boolean;
+};
+
 export function projectDirOf(filePath: string | null | undefined): string | null {
   if (!filePath) return null;
   const parts = filePath.split(/[/\\]/).filter(Boolean);
@@ -172,4 +229,40 @@ export function rollbackPack(base: string, packId: string, root?: string): Promi
 export function listPackBackups(base: string, packId: string, root?: string): Promise<PackBackup[]> {
   const query = new URLSearchParams({ pack_id: packId, ...(root !== undefined ? { root } : {}) });
   return requestJson<PackBackup[]>(`${base}/packs/backups?${query.toString()}`);
+}
+
+export function fetchGitBranches(base: string, folder: string): Promise<GitBranches> {
+  return requestJson<GitBranches>(`${base}/project/git-branches?folder=${encodeURIComponent(folder)}`);
+}
+
+export function createGitBranch(base: string, folder: string, name: string): Promise<GitBranches> {
+  return postJson<GitBranches>(`${base}/project/git-branch/create`, { folder, name });
+}
+
+export function checkoutGitBranch(
+  base: string,
+  folder: string,
+  branch: string,
+  force?: boolean,
+): Promise<GitBranches> {
+  return postJson<GitBranches>(`${base}/project/git-branch/checkout`, {
+    folder,
+    branch,
+    ...(force !== undefined ? { force } : {}),
+  });
+}
+
+export function fetchGitDiff(base: string, folder: string, ref = "HEAD"): Promise<GitDiff> {
+  const query = new URLSearchParams({ folder, ref });
+  return requestJson<GitDiff>(`${base}/project/git-diff?${query.toString()}`);
+}
+
+export function searchProject(
+  base: string,
+  folder: string,
+  query: string,
+  limit = 50,
+): Promise<ProjectSearchResult> {
+  const params = new URLSearchParams({ folder, query, limit: String(limit) });
+  return requestJson<ProjectSearchResult>(`${base}/project/search?${params.toString()}`);
 }

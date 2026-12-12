@@ -30,8 +30,8 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | # | Layer / MVP requirement | Status | Evidence / remaining gap |
 |---|---|---|---|
 | 1 | `.volt` project directory format (scenarios, packs) | [x] | `project/project.py`: `<name>.volt/` (project.json, scenarios/, reports/, packs/), atomic writes, single-file compat via `load_grid_any`. |
-| 2 | Multi-tab workspace: SLD, Data Grid, TCC, Terminal | [~] | SLD + Data + Results/Problems/Console/Studies exist; no TCC view, Console is an app log not a Python terminal. |
-| 3 | Git branch, commit, visual JSON parameter diff | [~] | Branches + parameter diff core done (session 7): `project/diff.py`, branch ops in `gitversion.py`, `/project/git-branch*|grid-diff|git-diff`; web branch/diff viewer still missing. |
+| 2 | Multi-tab workspace: SLD, Data Grid, TCC, Terminal | [~] | SLD + Data + TCC + workspace tabs done; Python/script terminal still missing (B5 remainder). |
+| 3 | Git branch, commit, visual JSON parameter diff | [x] | Branches + parameter diff core and web viewer (session 7). |
 | 4 | Standards Pack Manager install/switch from repo | [x] | Install/update/validate/rollback from a local repo-checkout folder or .zip (`packs/installer.py`, `/packs/install|rollback|backups`), version/hash aware, backups kept; switch via existing pack dropdown. No network fetch — source is a local clone/folder. |
 | 5 | Global `Ctrl+K` command palette | [x] | Implemented. |
 | 6 | 100% offline desktop runtime | [x] | Tauri + local sidecar; no network dependency. |
@@ -40,15 +40,15 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 | 9 | Live result badges (p.u., %, kA) | [x] | Verified on canvas. |
 | 10 | SVG / PDF vector SLD exports | [ ] | Compliance PDF exists, but no SLD vector export. |
 | 11 | Balanced AC/DC Newton-Raphson load flow | [~] | AC only; no DC load flow. |
-| 12 | IEC 60909 + ANSI short circuit + breaker interrupting duty | [~] | IEC validated; ANSI is a symmetrical-duty approximation; duty table exists. |
-| 13 | Automated cable sizing + voltage-drop checks | [~] | Voltage-drop/thermal rules exist; no automatic cable selection/upsizing. |
+| 12 | IEC 60909 + ANSI short circuit + breaker interrupting duty | [~] | IEC validated; ANSI now has decrement interrupting duty (screening fit, A6); duty table exists. |
+| 13 | Automated cable sizing + voltage-drop checks | [x] | Done (session 7, A5): auto cable selection with ampacity/drop/SC checks + apply. |
 | 14 | Zero-reentry BOM, multi-currency (USD/EUR/GBP/INR/BDT/AED), Excel/CSV | [~] | USD/EUR/BDT; BOM is JSON; XLSX is results-only, no BOM workbook/CSV. |
 | 15 | Compliance reports from active pack templates | [x] | HTML + PDF for IEC/ANSI/BNBC (xhtml2pdf, not WeasyPrint). |
 | 16 | Global IEC/ANSI baseline catalog, extensible via pack JSON, runtime validation | [~] | JSON catalogs (52 cables/16 transformers/15 breakers in IEC pack); no SQLite, no browse/search UI. |
 | 17 | Multi-language fault/overload/non-convergence explainer | [ ] | No LLM backend or chat panel. |
 | 18 | Prompt-to-substation SLD generation with verification loop | [ ] | MCP tools only; no LangGraph/agent. |
 
-**Score:** 6 done · 9 partial · 3 missing. The MVP is roughly half-built.
+**Score:** 8 done · 8 partial · 2 missing. The MVP is roughly half-built.
 
 ---
 
@@ -61,18 +61,18 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [x] **A3. IEEE 1584-2018 arc flash.** Electrode configuration, gap, working distance, arcing current, incident energy, boundary, PPE category, labels. Replace or edition-switch the current **2002 screening** implementation (`checks/arc_flash.py`). Do not claim 2018 until validated. — Model done (session 7): `checks/arc_flash_2018.py` (all 5 electrode configurations, enclosure correction, average + reduced arcing-current cases, Lee above 15 kV, PPE category), edition-switch on `POST /checks/arc-flash` (default stays 2002), MCP pass-through, web study requests 2018. Validated against IEEE 1584-2018 Annex D.2 within 0.1% (Iarc,600 32.443 vs 32.449 kA; E 53.114 vs 53.156 J/cm²; AFB 2668 vs 2669 mm) plus an independent published 480 V walkthrough; `core/tests/test_arc_flash_2018.py` 11 passed. Clearing times from TCC curves added (session 7): `clearing_from_tcc: true` derives per-bus clearing (relay curve + breaker time) via `checks/tcc.py::clearing_times_from_relays`; labels are A4.
 - [x] **A4. Arc-flash warning sticker generator** (PDF/SVG) for switchgear. — Done (session 7): `reporting/labels.py` + `POST /checks/arc-flash/labels` renders a 2-column PDF label sheet (boundary, incident energy, PPE category + minimum arc rating, governing case, qualified-person disclaimer) via xhtml2pdf; web Studies tab button downloads it after a 2018 run. Tests: labels endpoint (%PDF + attachment name), E2E label download.
 - [x] **A5. Automatic cable sizing.** Ampacity + voltage drop + SC withstand, propose next size, apply with diff/undo. — Done (session 7): `checks/cable_sizing.py` + `POST /checks/cable-sizing` (LF+SC run server-side, candidates from pack cable catalogue family), web Studies action with current-vs-proposal table and Apply (store undo). Hand calcs + endpoint tests in `core/tests/test_cable_sizing.py` (163 core passed); E2E factory feeder ok. Limitation documented in report notes: no extra installation derating beyond pack rating.
-- [ ] **A6. ANSI C37.010 decrement/interrupting duty** and remove the "approximation only" limitation; validate against a worked example.
+- [~] **A6. ANSI C37.010 decrement/interrupting duty** and remove the "approximation only" limitation; validate against a worked example. — Decrement duty implemented (session 7): Zbus source split (local machine fraction per bus), C37.010-style machine decrement fit at contact parting (default 3 cycles, payload-tunable), asymmetry multiplying factor, thermal `ith` with DC-decay factor; `interrupting_ka`/`local_generation_fraction` added to results (additive schema change, regenerated). `test_ansi_decrement.py` 6 passed (remote-only = asymmetry only, machine-only = full decrement, mixed split, parting-time monotonicity). Still a screening fit, not a full C37.010 network reduction with per-machine curves — limitation narrowed, not removed.
 - [x] **A7. Earthing/ground-grid check** (BNBC 1 Ω context) if in scope for target customers. — Done (session 7): `checks/earthing.py` screening (Sverak grid R, Dwight rod R, parallel combination, rods-needed count, 1 Ω default target), `POST /checks/earthing`, hand-calc tests in `test_earthing_tcc_clearing.py`. Screening only — no touch/step ratings.
 
 ### B. IDE / project workflow
 
 - [x] **B1. `.volt` project directory format** (`project.json`, scenarios, pack pin, reports) with single-file compatibility. — Done (session 7): `project/project.py` + `/project/init|summary|scenario/*|pack/pin`; `core/tests/test_project_format.py`.
 - [x] **B2. Project explorer** in the left sidebar (files/scenarios/packs), not just one implicit file. — Done (session 7): Project section in sidebar (scenarios open/set-active/delete/save/new, reports+packs in summary, create-project state), `model/project.ts` + 21 web tests.
-- [~] **B3. Git branch + visual diff viewer** (parameter-level diff, canvas highlight of changed elements, commit from UI). — Core done (session 7): branch list/create/checkout (dirty-tree guard), `diff_grids` parameter diff + `diff_against_ref`, API endpoints, `core/tests/test_git_diff.py` 8 passed. Web viewer (branch switcher + diff panel + canvas highlight) still missing; commit-from-UI exists.
+- [x] **B3. Git branch + visual diff viewer** (parameter-level diff, canvas highlight of changed elements, commit from UI). — Done (session 7): core branches + `diff_grids`/`diff_against_ref` (`test_git_diff.py`); web Git section branch select/switch/create + diff-vs-HEAD panel whose changed/added rows select the element on canvas; commit-from-UI pre-existing.
 - [x] **B4. Pack manager install/update** from `voltengine-standards` repo with validation, version pinning and rollback. — Done (session 7): `packs/installer.py` (`install_pack` folder/zip/folder-of-packs, manifest + entry-point validation, trial load, force-gated replace, `.backups/` rollback), project pack pin in `project.json`, web install/rollback controls. Source is a local checkout folder/zip (no network). Tests in `test_project_format.py`.
 - [~] **B5. TCC tab + Python/script terminal** in the workspace drawer. — TCC tab done (session 7); Python/script terminal still missing.
-- [ ] **B6. Multi-tab workspace** — open multiple grids/scenarios side by side.
-- [ ] **B7. Project-level search** and command-palette actions for the new workflow.
+- [x] **B6. Multi-tab workspace** — open multiple grids/scenarios side by side. — Done (session 7): store workspace tabs (`openTab`/`switchTab`/`closeTab`, snapshot-on-switch, dirty dots, `store.test.ts` tab tests), tab bar above canvas, project-scenario/search matches can open in a new tab. One canvas shows the active tab (no split panes).
+- [x] **B7. Project-level search** and command-palette actions for the new workflow. — Done (session 7): core `search_project` (ids/names/annotation text across scenarios, `/project/search`) + web search box in Project section (click match → open scenario tab + select element), palette entries for search/Git-diff/project actions.
 
 ### C. SLD / canvas
 

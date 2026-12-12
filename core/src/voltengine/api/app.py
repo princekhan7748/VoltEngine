@@ -196,6 +196,8 @@ def short_circuit(payload: dict) -> dict:
         fault=payload.get("fault", "3ph"),
         case=payload.get("case", "max"),
         standard=payload.get("standard"),
+        contact_parting_cycles=float(payload.get("contact_parting_cycles", 3.0)),
+        thermal_time_s=float(payload.get("thermal_time_s", 1.0)),
     )
     result.pack_id = pack_id
     result.pack_version = pack_version

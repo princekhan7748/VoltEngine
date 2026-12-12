@@ -22,9 +22,18 @@ Documented approximations (this is an engineering estimate, NOT a full
 ANSI C37.010 network reduction): load currents and induction-motor
 contribution are neglected; transformer taps and phase shift are
 ignored; prefault voltage is nominal (1.0 p.u.), not load-flow
-voltage; decrement/interrupting duty (C37.010 separating/contact-part
-times, rotating-machine decrement curves) is not modelled, so no
-thermal-time current (ith) is reported. Three-phase faults only.
+voltage. Three-phase faults only.
+
+Interrupting duty (A6): the fault current is split by Zbus
+superposition into a local synchronous-machine share and a remote
+share (external grid + inverters). The machine share is decremented
+with a C37.010 Fig. 6-style average curve fit
+``D(t) = 0.62 + 0.38*exp(-t/0.30s)`` and the total is multiplied by the
+asymmetry factor ``sqrt(1 + 2*exp(-2t/Ta))`` at contact parting
+(default 3 cycles, grid frequency). ``ith`` uses the thermal-equivalent
+DC-decay factor ``m = (Ta/tk)(1 - exp(-2tk/Ta))`` (default tk = 1 s).
+These are screening fits — a compliance-grade C37.010 study needs the
+full network reduction with individual machine decrement curves.
 
 Verified against the hand calculation: a single 11 kV bus fed by a
 250 MVA source gives Ik = 250/(sqrt(3)*11) = 13.122 kA.
@@ -54,7 +63,7 @@ def _open_branches(grid: VoltGrid) -> set[tuple[str, str]]:
 def _build_ybus_pu(grid: VoltGrid, case: str):
     """Per-unit Ybus on a 100 MVA base plus bus index/voltage maps.
 
-    Returns (bus_ids, vn_kv, Ybus, source_bus_ids, errors).
+    Returns (bus_ids, vn_kv, Ybus, source_buses, source_shunts, errors).
     """
     buses = [bus for bus in grid.buses if bus.in_service]
     index = {bus.id: i for i, bus in enumerate(buses)}
@@ -96,6 +105,13 @@ def _build_ybus_pu(grid: VoltGrid, case: str):
         add_branch(trafo.hv_bus, trafo.lv_bus, z_pu * max(trafo.parallel, 1) ** -1)
 
     source_buses: set[str] = set()
+    source_shunts: dict[str, list[tuple[str, complex]]] = {}
+
+    def add_source(bus_id: str, kind: str, z_pu: complex) -> None:
+        add_shunt(bus_id, z_pu)
+        if bus_id in index and abs(z_pu) != 0:
+            source_buses.add(bus_id)
+            source_shunts.setdefault(bus_id, []).append((kind, 1.0 / z_pu))
     for ext in grid.external_grids:
         if not ext.in_service or ext.bus not in index:
             continue
@@ -108,8 +124,7 @@ def _build_ybus_pu(grid: VoltGrid, case: str):
         rx = (ext.rx_max if case == "max" else ext.rx_min) or 0.0
         z_mag = _BASE_MVA / s_sc
         x_pu = z_mag / float(np.sqrt(1.0 + rx * rx))
-        add_shunt(ext.bus, complex(rx * x_pu, x_pu))
-        source_buses.add(ext.bus)
+        add_source(ext.bus, "remote", complex(rx * x_pu, x_pu))
 
     for gen in grid.generators:
         if not gen.in_service or gen.bus not in index or gen.xdss_pu is None:
@@ -119,22 +134,19 @@ def _build_ybus_pu(grid: VoltGrid, case: str):
             z_pu += z_pu_from_ohm(complex(gen.rdss_ohm, 0.0), gen.vn_kv or vn[gen.bus])
         else:
             z_pu += complex(abs(z_pu) / 10.0, 0.0)  # documented default X/R = 10
-        add_shunt(gen.bus, z_pu)
-        source_buses.add(gen.bus)
+        add_source(gen.bus, "machine", z_pu)
 
     for sgen in grid.static_generators:
         if not sgen.in_service or sgen.bus not in index or not sgen.sn_mva:
             continue
         z_pu = complex(0.0, _BASE_MVA / (sgen.k_sc * sgen.sn_mva))
-        add_shunt(sgen.bus, z_pu + complex(abs(z_pu) * 0.05, 0.0))
-        source_buses.add(sgen.bus)
+        add_source(sgen.bus, "inverter", z_pu + complex(abs(z_pu) * 0.05, 0.0))
 
     for storage in grid.storages:
         if not storage.in_service or storage.bus not in index or not storage.sn_mva:
             continue
         z_pu = complex(0.0, _BASE_MVA / (1.2 * storage.sn_mva))
-        add_shunt(storage.bus, z_pu + complex(abs(z_pu) * 0.05, 0.0))
-        source_buses.add(storage.bus)
+        add_source(storage.bus, "inverter", z_pu + complex(abs(z_pu) * 0.05, 0.0))
 
     for shunt in grid.shunts:
         if not shunt.in_service or shunt.bus not in index or shunt.q_mvar == 0:
@@ -142,7 +154,7 @@ def _build_ybus_pu(grid: VoltGrid, case: str):
         # q_mvar > 0 = reactor (absorbs vars -> inductive, -j), < 0 = capacitor.
         ybus[index[shunt.bus], index[shunt.bus]] += -1j * shunt.q_mvar / _BASE_MVA
 
-    return [bus.id for bus in buses], vn, ybus, source_buses, errors
+    return [bus.id for bus in buses], vn, ybus, source_buses, source_shunts, errors
 
 
 def _reachable(bus_ids, grid: VoltGrid, source_buses: set[str]) -> set[str]:
@@ -167,6 +179,11 @@ def _reachable(bus_ids, grid: VoltGrid, source_buses: set[str]) -> set[str]:
     return seen
 
 
+def _machine_decrement(t_s: float) -> float:
+    """C37.010 Fig. 6-style average local-machine AC decrement fit (screening)."""
+    return 0.62 + 0.38 * float(np.exp(-t_s / 0.30))
+
+
 def run_ansi_short_circuit(
     grid: VoltGrid,
     rules: dict | None = None,
@@ -174,14 +191,16 @@ def run_ansi_short_circuit(
     case: str = "max",
     write_back: bool = False,
     started: float | None = None,
+    contact_parting_cycles: float = 3.0,
+    thermal_time_s: float = 1.0,
 ) -> StudyResults:
-    """ANSI C37 symmetrical fault duties (approximation; see module docstring)."""
+    """ANSI C37 symmetrical duties + decrement interrupting duty (A6; see docstring)."""
     started = started if started is not None else time.perf_counter()
     results = StudyResults(
         study="short_circuit",
         converged=False,
-        solver="ANSI C37 symmetrical (approx.)",
-        solver_version="ansi-symmetrical-1.0",
+        solver="ANSI C37.010 decrement (approx.)",
+        solver_version="ansi-c37-decrement-1.0",
         fault=fault,
         case=case,
     )
@@ -193,7 +212,7 @@ def run_ansi_short_circuit(
         results.elapsed_ms = (time.perf_counter() - started) * 1000
         return results
 
-    bus_ids, vn, ybus, source_buses, errors = _build_ybus_pu(grid, case)
+    bus_ids, vn, ybus, source_buses, source_shunts, errors = _build_ybus_pu(grid, case)
     if errors:
         results.messages.extend(errors)
     if not source_buses:
@@ -220,6 +239,10 @@ def run_ansi_short_circuit(
     except np.linalg.LinAlgError:
         zbus = np.linalg.pinv(reduced)
 
+    pos_of_bus = {bus_ids[row]: pos for pos, row in enumerate(keep)}
+    freq = float(grid.frequency_hz)
+    t_sep = contact_parting_cycles / freq
+    decrement = _machine_decrement(t_sep)
     for pos, row in enumerate(keep):
         bus_id = bus_ids[row]
         z_th = zbus[pos, pos]
@@ -228,17 +251,42 @@ def run_ansi_short_circuit(
         ik_ka = _BASE_MVA / (np.sqrt(3.0) * vn[bus_id] * abs(z_th))
         xr = (z_th.imag / z_th.real) if z_th.real > 1e-12 else float("inf")
         peak_factor = 1.0 + float(np.exp(-np.pi / xr)) if np.isfinite(xr) else 1.0
+        # A6: local synchronous-machine share of the fault current by Zbus
+        # superposition (shares sum to 1 at uniform prefault voltage).
+        local_frac = 0.0
+        for src_bus, shunts in source_shunts.items():
+            src_pos = pos_of_bus.get(src_bus)
+            if src_pos is None:
+                continue
+            for kind, y_adm in shunts:
+                if kind == "machine":
+                    local_frac += float(np.real(zbus[pos, src_pos] * y_adm))
+        local_frac = min(1.0, max(0.0, local_frac))
+        ta = xr / (2.0 * np.pi * freq) if np.isfinite(xr) else float("inf")
+        asym_factor = float(np.sqrt(1.0 + 2.0 * np.exp(-2.0 * t_sep / ta))) if ta > 0 else 1.0
+        interrupting = float(ik_ka) * asym_factor * ((1.0 - local_frac) + local_frac * decrement)
+        if not np.isfinite(ta):
+            m_factor = 2.0  # low-loss limit: DC offset never decays
+        elif ta > 0 and thermal_time_s > 0:
+            m_factor = (ta / thermal_time_s) * (1.0 - float(np.exp(-2.0 * thermal_time_s / ta)))
+        else:
+            m_factor = 0.0
+        ith = float(ik_ka) * float(np.sqrt(1.0 + max(m_factor, 0.0)))
         results.short_circuit[bus_id] = ShortCircuitBusResult(
             ikss_ka=float(ik_ka),
             ip_ka=float(np.sqrt(2.0) * ik_ka * peak_factor),
-            ith_ka=None,
+            ith_ka=ith,
             skss_mw=float(np.sqrt(3.0) * vn[bus_id] * ik_ka),
+            interrupting_ka=interrupting,
+            local_generation_fraction=local_frac,
         )
     results.converged = bool(results.short_circuit)
     results.messages.append(
-        "ANSI C37 symmetrical duty: prefault voltage = nominal; loads/motor "
-        "contribution, taps and phase shift neglected; decrement/interrupting "
-        "duty and ith not calculated (see solvers/ansi_sc.py)."
+        "ANSI C37.010 duty: prefault voltage = nominal; loads/motor "
+        "contribution, taps and phase shift neglected. Interrupting duty uses "
+        "a Zbus source split + C37.010-style machine decrement fit at contact "
+        f"parting ({contact_parting_cycles:g} cycles) — screening accuracy, "
+        "not a full network-reduction study (see solvers/ansi_sc.py)."
     )
     results.elapsed_ms = (time.perf_counter() - started) * 1000
     if rules is not None and results.converged:

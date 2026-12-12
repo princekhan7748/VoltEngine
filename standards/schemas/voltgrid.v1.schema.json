@@ -982,6 +982,32 @@
           ],
           "default": null,
           "title": "Skss Mw"
+        },
+        "interrupting_ka": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ANSI C37.010 asymmetrical interrupting duty at contact parting (ANSI path only, A6)",
+          "title": "Interrupting Ka"
+        },
+        "local_generation_fraction": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Share of fault current from local synchronous machines (ANSI decrement split, A6)",
+          "title": "Local Generation Fraction"
         }
       },
       "required": [

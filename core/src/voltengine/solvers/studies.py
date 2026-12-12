@@ -165,6 +165,8 @@ def run_short_circuit(
     case: str = "max",
     write_back: bool = False,
     standard: str | None = None,
+    contact_parting_cycles: float = 3.0,
+    thermal_time_s: float = 1.0,
 ) -> StudyResults:
     """Calculate fault duties at in-service buses.
 
@@ -182,6 +184,8 @@ def run_short_circuit(
         return run_ansi_short_circuit(
             grid, rules=rules, fault=fault, case=case,
             write_back=write_back, started=started,
+            contact_parting_cycles=contact_parting_cycles,
+            thermal_time_s=thermal_time_s,
         )
     net, ids = to_pandapower(grid)
     results = StudyResults(

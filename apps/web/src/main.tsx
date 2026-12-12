@@ -34,7 +34,11 @@ import {
   type PackInfo,
 } from "./model/packs";
 import {
+  checkoutGitBranch,
+  createGitBranch,
   deleteProjectScenario,
+  fetchGitBranches,
+  fetchGitDiff,
   fetchProjectSummary,
   initProject,
   installPack,
@@ -43,7 +47,12 @@ import {
   rollbackPack,
   saveProjectScenario,
   scenarioSlug,
+  searchProject,
   setActiveScenario,
+  type GitBranches,
+  type GitDiff,
+  type ProjectSearchMatch,
+  type ProjectSearchResult,
   type ProjectSummary,
 } from "./model/project";
 import { MCP_TOOLS, type McpToolAction } from "./model/tools";
@@ -99,6 +108,11 @@ type GitStatus = {
   commit_count?: number;
   dirty_files?: string[];
 };
+
+function formatDiffValue(value: unknown): string {
+  const text = JSON.stringify(value) ?? String(value);
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+}
 
 function downloadTextFile(fileName: string, text: string, mime: string) {
   downloadBlob(new Blob([text], { type: mime }), fileName);
@@ -315,6 +329,11 @@ function App() {
   const redo = useEditor((state) => state.redo);
   const theme = useEditor((state) => state.theme);
   const setTheme = useEditor((state) => state.setTheme);
+  const tabs = useEditor((state) => state.tabs);
+  const activeTabId = useEditor((state) => state.activeTabId);
+  const openTab = useEditor((state) => state.openTab);
+  const switchTab = useEditor((state) => state.switchTab);
+  const closeTab = useEditor((state) => state.closeTab);
   const [apiBase, setApiBase] = useState<string | null>(null);
   const [solverStatus, setSolverStatus] = useState<"starting" | "ready" | "offline">("starting");
   const [busy, setBusy] = useState(false);
@@ -326,6 +345,12 @@ function App() {
   const [packsFromSolver, setPacksFromSolver] = useState(false);
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
+  const [gitBranches, setGitBranches] = useState<GitBranches | null>(null);
+  const [gitDiff, setGitDiff] = useState<GitDiff | null>(null);
+  const [newBranchName, setNewBranchName] = useState("");
+  const [selectedGitBranch, setSelectedGitBranch] = useState("");
+  const [projectQuery, setProjectQuery] = useState("");
+  const [projectSearch, setProjectSearch] = useState<ProjectSearchResult | null>(null);
   const [projectSummary, setProjectSummary] = useState<ProjectSummary | null>(null);
   const [projectBusy, setProjectBusy] = useState(false);
   const [newScenarioName, setNewScenarioName] = useState("");
@@ -501,9 +526,25 @@ function App() {
 
   const projectFolder = useMemo(() => projectFolderOf(currentFilePath), [currentFilePath]);
 
+  const refreshGitBranches = useCallback(async () => {
+    if (!projectFolder) {
+      setGitBranches(null);
+      return;
+    }
+    try {
+      const base = await resolveApiBase();
+      const branches = await fetchGitBranches(base, projectFolder);
+      setGitBranches(branches);
+      setSelectedGitBranch(branches.current || branches.branches[0]?.name || "");
+    } catch {
+      setGitBranches(null);
+    }
+  }, [projectFolder, resolveApiBase]);
+
   const refreshGitStatus = useCallback(async () => {
     if (!projectFolder) {
       setGitStatus(null);
+      setGitBranches(null);
       return;
     }
     try {
@@ -514,7 +555,8 @@ function App() {
     } catch {
       setGitStatus(null);
     }
-  }, [projectFolder, resolveApiBase]);
+    await refreshGitBranches();
+  }, [projectFolder, refreshGitBranches, resolveApiBase]);
 
   useEffect(() => {
     void refreshGitStatus();
@@ -534,12 +576,13 @@ function App() {
       if (!response.ok) throw new Error(payload.detail ?? `HTTP ${response.status}`);
       setGitStatus(payload as GitStatus);
       log("success", `Git versioning initialised in ${projectFolder}.`);
+      void refreshGitBranches();
     } catch (error) {
       log("error", `Git init failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setGitBusy(false);
     }
-  }, [log, projectFolder, resolveApiBase]);
+  }, [log, projectFolder, refreshGitBranches, resolveApiBase]);
 
   const gitCommit = useCallback(async () => {
     if (!projectFolder) return;
@@ -556,12 +599,77 @@ function App() {
       if (!response.ok) throw new Error(payload.detail ?? `HTTP ${response.status}`);
       setGitStatus(payload as GitStatus);
       log("success", `Git snapshot committed (${String(payload.commit ?? "").slice(0, 8)}).`);
+      void refreshGitBranches();
     } catch (error) {
       log("error", `Git commit failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setGitBusy(false);
     }
-  }, [dirty, grid.id, grid.name, log, projectFolder, resolveApiBase, save]);
+  }, [dirty, grid.id, grid.name, log, projectFolder, refreshGitBranches, resolveApiBase, save]);
+
+  const gitBranchToSwitch =
+    selectedGitBranch || gitBranches?.current || gitBranches?.branches?.[0]?.name || "";
+
+  const switchGitBranch = useCallback(async () => {
+    if (!projectFolder || !gitBranchToSwitch) return;
+    setGitBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const result = await checkoutGitBranch(base, projectFolder, gitBranchToSwitch);
+      setGitBranches(result);
+      setSelectedGitBranch(result.current || result.branches[0]?.name || "");
+      setGitDiff(null);
+      log("success", `Switched to branch ${result.current || gitBranchToSwitch}.`);
+      void refreshGitStatus();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("uncommitted")) {
+        log("error", `${message} — commit your changes first before switching branches.`);
+      } else {
+        log("error", `Git branch switch failed: ${message}`);
+      }
+    } finally {
+      setGitBusy(false);
+    }
+  }, [gitBranchToSwitch, log, projectFolder, refreshGitStatus, resolveApiBase]);
+
+  const createBranch = useCallback(async () => {
+    const name = newBranchName.trim();
+    if (!projectFolder || !name) return;
+    setGitBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const result = await createGitBranch(base, projectFolder, name);
+      setGitBranches(result);
+      setSelectedGitBranch(result.current || result.branches[0]?.name || "");
+      setNewBranchName("");
+      log("success", `Branch ${name} created.`);
+      void refreshGitStatus();
+    } catch (error) {
+      log("error", `Git branch create failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setGitBusy(false);
+    }
+  }, [log, newBranchName, projectFolder, refreshGitStatus, resolveApiBase]);
+
+  const showGitDiff = useCallback(async () => {
+    if (!projectFolder) return;
+    setGitBusy(true);
+    try {
+      const base = await resolveApiBase();
+      setGitDiff(await fetchGitDiff(base, projectFolder));
+    } catch (error) {
+      log("error", `Git diff failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setGitBusy(false);
+    }
+  }, [log, projectFolder, resolveApiBase]);
+
+  const duplicateCurrentIntoTab = useCallback(() => {
+    const copy = JSON.parse(JSON.stringify(grid)) as Grid;
+    openTab(copy, { filePath: currentFilePath, fileName: currentFileName });
+    log("info", "Duplicated current grid into a new workspace tab.");
+  }, [currentFileName, currentFilePath, grid, log, openTab]);
 
   const voltProjectDir = useMemo(() => projectDirOf(currentFilePath), [currentFilePath]);
 
@@ -676,6 +784,53 @@ function App() {
       setProjectBusy(false);
     }
   }, [log, resolveApiBase, voltProjectDir]);
+
+  const runProjectSearch = useCallback(async () => {
+    const folder = voltProjectDir ?? projectFolder;
+    const query = projectQuery.trim();
+    if (!folder) {
+      log("error", "Open a file inside a project folder to search its elements.");
+      return;
+    }
+    if (!query) return;
+    setProjectBusy(true);
+    try {
+      const base = await resolveApiBase();
+      setProjectSearch(await searchProject(base, folder, query));
+    } catch (error) {
+      log("error", `Project search failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setProjectBusy(false);
+    }
+  }, [log, projectFolder, projectQuery, resolveApiBase, voltProjectDir]);
+
+  const openSearchMatch = useCallback(
+    async (match: ProjectSearchMatch) => {
+      if (!match.scenario_id || !voltProjectDir || match.scenario_id === projectSummary?.active_scenario) {
+        select(match.id);
+        return;
+      }
+      setProjectBusy(true);
+      try {
+        const base = await resolveApiBase();
+        const loaded = await loadProjectScenario(base, voltProjectDir, match.scenario_id);
+        openTab(loaded, {
+          filePath: `${voltProjectDir}/scenarios/${match.scenario_id}.volt.json`,
+          fileName: `${match.scenario_id}.volt.json`,
+        });
+        select(match.id);
+        log("success", `Scenario ${match.scenario_id} opened in a new tab.`);
+      } catch (error) {
+        log(
+          "error",
+          `Could not open scenario ${match.scenario_id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        setProjectBusy(false);
+      }
+    },
+    [log, openTab, projectSummary?.active_scenario, resolveApiBase, select, voltProjectDir],
+  );
 
   const installPackFromSource = useCallback(async () => {
     const source = packSource.trim();
@@ -1532,6 +1687,37 @@ function App() {
                 <button disabled={projectBusy} onClick={() => void createScenarioFromGrid()}>New scenario</button>
               </div>
             </div>}
+            <form
+              className="project-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void runProjectSearch();
+              }}
+            >
+              <input
+                id="project-search-input"
+                type="text"
+                placeholder="Search project elements"
+                value={projectQuery}
+                onChange={(event) => setProjectQuery(event.target.value)}
+                aria-label="Search project elements"
+              />
+              <button type="submit" disabled={projectBusy}>Search</button>
+            </form>
+            {projectSearch && <div className="project-search-results">
+              {projectSearch.matches.length === 0 && <div className="project-search-empty">No matches for “{projectSearch.query}”.</div>}
+              {projectSearch.matches.slice(0, 15).map((match, index) => (
+                <button
+                  type="button"
+                  className="project-search-row"
+                  key={`${match.scenario_id ?? ""}-${match.list}-${match.id}-${index}`}
+                  onClick={() => void openSearchMatch(match)}
+                >
+                  {match.scenario_id ?? "current"} · {match.list} · {match.id} — {match.name || match.id}
+                </button>
+              ))}
+              {(projectSearch.truncated || projectSearch.matches.length > 15) && <div className="project-search-more">+ more matches — refine your query</div>}
+            </div>}
             <div className="pack-install-block">
               <div className="pack-install-title">Standards pack</div>
               <div className="pack-install-row">
@@ -1552,6 +1738,78 @@ function App() {
               <button disabled={gitBusy || gitStatus?.is_repo} onClick={() => void gitInit()}>Init repo</button>
               <button disabled={gitBusy || !gitStatus?.is_repo} onClick={() => void gitCommit()}>Commit snapshot</button>
             </div> : <div className="pack-manager-note">Open or save a file in the desktop app to version its folder with Git.</div>}
+            {projectFolder && <div className="git-branch-controls">
+              <div className="git-branch-row">
+                <select
+                  value={gitBranchToSwitch}
+                  disabled={gitBusy || !gitBranches || gitBranches.branches.length === 0}
+                  onChange={(event) => setSelectedGitBranch(event.target.value)}
+                  aria-label="Git branch"
+                >
+                  {(gitBranches?.branches ?? []).map((branch) => (
+                    <option key={branch.name} value={branch.name}>{branch.name}{branch.current ? " (current)" : ""}</option>
+                  ))}
+                </select>
+                <button disabled={gitBusy || !gitBranchToSwitch} onClick={() => void switchGitBranch()}>Switch</button>
+              </div>
+              <div className="git-branch-row">
+                <input
+                  type="text"
+                  placeholder="New branch name"
+                  value={newBranchName}
+                  onChange={(event) => setNewBranchName(event.target.value)}
+                  onKeyDown={(event) => { if (event.key === "Enter") void createBranch(); }}
+                  aria-label="New branch name"
+                />
+                <button disabled={gitBusy || !newBranchName.trim()} onClick={() => void createBranch()}>Create branch</button>
+              </div>
+              <div className="git-actions">
+                <button disabled={gitBusy || !gitStatus?.is_repo} onClick={() => void showGitDiff()}>Show changes vs HEAD</button>
+              </div>
+            </div>}
+            {gitDiff && <div className="git-diff">
+              {gitDiff.files.length === 0 && gitDiff.new_files.length === 0 && <div className="git-diff-empty">No changes vs HEAD.</div>}
+              {gitDiff.files.map((fileEntry, fileIndex) => (
+                <div className="git-diff-file" key={`${fileEntry.file}-${fileIndex}`}>
+                  <div className="git-diff-file-name">{fileEntry.file}{fileEntry.deleted ? " (deleted)" : ""}</div>
+                  {fileEntry.diff?.summary && <div className="git-diff-summary">{fileEntry.diff.summary}</div>}
+                  {fileEntry.deleted && <div className="git-diff-row">Deleted file</div>}
+                  {!fileEntry.deleted && fileEntry.diff && <>
+                    {Object.entries(fileEntry.diff.grid_changes ?? {}).map(([field, change]) => (
+                      <div className="git-diff-row" key={`grid-${field}`}>{field}: {formatDiffValue(change.old)} → {formatDiffValue(change.new)}</div>
+                    ))}
+                    {(fileEntry.diff.added ?? []).map((entry, index) => (
+                      <button type="button" className="git-diff-row" key={`added-${entry.list}-${entry.id}-${index}`} onClick={() => select(entry.id)}>
+                        {entry.id} ({entry.list}): added{entry.name ? ` — ${entry.name}` : ""}
+                      </button>
+                    ))}
+                    {(fileEntry.diff.removed ?? []).map((entry, index) => (
+                      <div className="git-diff-row" key={`removed-${entry.list}-${entry.id}-${index}`}>
+                        {entry.id} ({entry.list}): removed{entry.name ? ` — ${entry.name}` : ""}
+                      </div>
+                    ))}
+                    {(fileEntry.diff.changed ?? []).flatMap((entry, entryIndex) => {
+                      const changes = Object.entries(entry.changes ?? {});
+                      if (changes.length === 0) {
+                        return [
+                          <button type="button" className="git-diff-row" key={`changed-${entry.list}-${entry.id}-${entryIndex}`} onClick={() => select(entry.id)}>
+                            {entry.id} ({entry.list}): (moved)
+                          </button>,
+                        ];
+                      }
+                      return changes.map(([param, change]) => (
+                        <button type="button" className="git-diff-row" key={`changed-${entry.list}-${entry.id}-${entryIndex}-${param}`} onClick={() => select(entry.id)}>
+                          {entry.id} ({entry.list}): {param} {formatDiffValue(change.old)} → {formatDiffValue(change.new)}{entry.moved ? " (moved)" : ""}
+                        </button>
+                      ));
+                    })}
+                  </>}
+                </div>
+              ))}
+              {gitDiff.new_files.map((file, index) => (
+                <div className="git-diff-row" key={`new-${file}-${index}`}>New file: {file}</div>
+              ))}
+            </div>}
           </details>
           <details className="mcp-section side-details" id="sec-mcp">
             <summary className="section-heading"><span>Automation · MCP</span><span className="eyebrow">volt-mcp</span></summary>
@@ -1622,6 +1880,43 @@ function App() {
             <button className={`canvas-tab${modeTab !== "home" && activeTab === "Results" && resultKind === "short_circuit" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Results"); if (resultKind !== "short_circuit") void runStudy("short-circuit"); }}>Short Circuit</button>
             <button className="canvas-tab" disabled={busy} onClick={() => void generateBom()}>BOM</button>
             <button className={`canvas-tab${modeTab !== "home" && activeTab === "Data" ? " active" : ""}`} onClick={() => { setModeTab("sld"); setActiveTab("Data"); }}>Data</button>
+          </div>
+          <div className="workspace-tabs" role="tablist" aria-label="Workspace tabs">
+            {tabs.map((tab) => {
+              const isActive = tab.id === activeTabId;
+              const label = isActive
+                ? currentFileName ?? grid.name ?? grid.id
+                : tab.fileName ?? tab.grid.name ?? tab.grid.id;
+              const isDirty = isActive ? dirty : tab.dirty;
+              return (
+                <div className={`workspace-tab${isActive ? " active" : ""}`} key={tab.id} role="presentation">
+                  <button
+                    type="button"
+                    className="workspace-tab-main"
+                    role="tab"
+                    aria-selected={isActive}
+                    title={tab.filePath ?? label}
+                    onClick={() => switchTab(tab.id)}
+                  >
+                    {isDirty && <span className="workspace-tab-dot" aria-label="Unsaved changes">●</span>}
+                    <span className="workspace-tab-label">{label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="workspace-tab-close"
+                    aria-label={`Close ${label}`}
+                    title="Close tab"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      closeTab(tab.id);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+            <button type="button" className="workspace-tab-new" onClick={duplicateCurrentIntoTab}>+ New tab</button>
           </div>
           {modeTab === "home" ? (
             <div className="home-view">
@@ -1890,6 +2185,8 @@ function App() {
         <button onClick={() => { setCommandOpen(false); setActiveTab("Data"); }}>Open spreadsheet (Data tab)</button>
         <button onClick={() => { setCommandOpen(false); rawInput.current?.click(); }}>Import PSS/E RAW…</button>
         <button disabled={!projectFolder} onClick={() => { setCommandOpen(false); void gitCommit(); }}>Commit Git snapshot</button>
+        <button disabled={!projectFolder || gitBusy} onClick={() => { setCommandOpen(false); void showGitDiff(); }}>Git: show changes vs HEAD</button>
+        <button onClick={() => { setCommandOpen(false); try { document.getElementById("project-search-input")?.focus(); } catch { /* search box unavailable */ } }}>Search project elements…</button>
         <button disabled={!voltProjectDir || !projectSummary?.active_scenario || projectBusy} onClick={() => { setCommandOpen(false); void saveToActiveScenario(); }}>Save grid to active project scenario</button>
         <button disabled={!voltProjectDir || projectBusy} onClick={() => { setCommandOpen(false); void createProject(); }}>Create project from current folder</button>
         <button onClick={() => { setCommandOpen(false); setModeTab("home"); }}>Go to Home overview</button>

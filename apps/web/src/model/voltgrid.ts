@@ -263,6 +263,14 @@ export type IpKa = number | null;
 export type IthKa = number | null;
 export type SkssMw = number | null;
 /**
+ * ANSI C37.010 asymmetrical interrupting duty at contact parting (ANSI path only, A6)
+ */
+export type InterruptingKa = number | null;
+/**
+ * Share of fault current from local synchronous machines (ANSI decrement split, A6)
+ */
+export type LocalGenerationFraction = number | null;
+/**
  * Dotted rules.yaml path, e.g. load_flow.bus_voltage_pu
  */
 export type Rule = string;
@@ -631,6 +639,8 @@ export interface ShortCircuitBusResult {
   ip_ka?: IpKa;
   ith_ka?: IthKa;
   skss_mw?: SkssMw;
+  interrupting_ka?: InterruptingKa;
+  local_generation_fraction?: LocalGenerationFraction;
 }
 export interface Violation {
   rule: Rule;

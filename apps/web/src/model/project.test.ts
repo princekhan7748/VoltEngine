@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Grid } from "./flow";
 import {
+  checkoutGitBranch,
+  createGitBranch,
   deleteProjectScenario,
+  fetchGitBranches,
+  fetchGitDiff,
   fetchProjectSummary,
   initProject,
   installPack,
@@ -11,6 +15,7 @@ import {
   rollbackPack,
   saveProjectScenario,
   scenarioSlug,
+  searchProject,
   setActiveScenario,
 } from "./project";
 
@@ -199,5 +204,65 @@ describe("project fetch wrappers", () => {
   it("falls back to the HTTP status when the error has no detail", async () => {
     stubFetch(() => jsonResponse({}, 404));
     await expect(fetchProjectSummary(BASE, FOLDER)).rejects.toThrow("HTTP 404");
+  });
+
+  it("fetchGitBranches GETs branches for the folder", async () => {
+    const payload = { current: "main", branches: [{ name: "main", current: true, commit: "abc" }] };
+    const calls = stubFetch(() => jsonResponse(payload));
+    await expect(fetchGitBranches(BASE, FOLDER)).resolves.toEqual(payload);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(`${BASE}/project/git-branches?folder=${encodeURIComponent(FOLDER)}`);
+    expect(calls[0].init?.method).toBeUndefined();
+  });
+
+  it("createGitBranch POSTs folder and name", async () => {
+    const calls = stubFetch(() => jsonResponse({ current: "main", branches: [] }));
+    await createGitBranch(BASE, FOLDER, "feature/x");
+    expect(calls[0].url).toBe(`${BASE}/project/git-branch/create`);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ folder: FOLDER, name: "feature/x" });
+  });
+
+  it("checkoutGitBranch POSTs folder and branch, omitting force when not given", async () => {
+    const calls = stubFetch(() => jsonResponse({ current: "feature/x", branches: [] }));
+    await checkoutGitBranch(BASE, FOLDER, "feature/x");
+    expect(calls[0].url).toBe(`${BASE}/project/git-branch/checkout`);
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ folder: FOLDER, branch: "feature/x" });
+
+    await checkoutGitBranch(BASE, FOLDER, "main", true);
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual({ folder: FOLDER, branch: "main", force: true });
+  });
+
+  it("checkoutGitBranch surfaces the uncommitted-changes detail on HTTP errors", async () => {
+    stubFetch(() => jsonResponse({ detail: "Working tree has uncommitted changes" }, 400));
+    await expect(checkoutGitBranch(BASE, FOLDER, "other")).rejects.toThrow("Working tree has uncommitted changes");
+  });
+
+  it("fetchGitDiff GETs the diff with ref defaulting to HEAD", async () => {
+    const payload = { ref: "HEAD", files: [], new_files: ["new.json"] };
+    const calls = stubFetch(() => jsonResponse(payload));
+    await expect(fetchGitDiff(BASE, FOLDER)).resolves.toEqual(payload);
+    expect(calls[0].url).toBe(`${BASE}/project/git-diff?folder=${encodeURIComponent(FOLDER)}&ref=HEAD`);
+    expect(calls[0].init?.method).toBeUndefined();
+
+    await fetchGitDiff(BASE, FOLDER, "main");
+    expect(calls[1].url).toBe(`${BASE}/project/git-diff?folder=${encodeURIComponent(FOLDER)}&ref=main`);
+  });
+
+  it("searchProject GETs matches with query and default limit 50", async () => {
+    const payload = { query: "bus", matches: [{ scenario_id: "main", list: "buses", id: "bus-1", name: "Bus 1" }], truncated: false };
+    const calls = stubFetch(() => jsonResponse(payload));
+    await expect(searchProject(BASE, FOLDER, "bus")).resolves.toEqual(payload);
+    expect(calls[0].url).toBe(`${BASE}/project/search?folder=${encodeURIComponent(FOLDER)}&query=bus&limit=50`);
+    expect(calls[0].init?.method).toBeUndefined();
+
+    await searchProject(BASE, FOLDER, "a b", 10);
+    expect(calls[1].url).toBe(`${BASE}/project/search?folder=${encodeURIComponent(FOLDER)}&query=a+b&limit=10`);
+  });
+
+  it("searchProject throws Error(detail) on HTTP errors", async () => {
+    stubFetch(() => jsonResponse({ detail: "Folder does not exist" }, 400));
+    await expect(searchProject(BASE, FOLDER, "bus")).rejects.toThrow("Folder does not exist");
   });
 });

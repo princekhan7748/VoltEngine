@@ -105,6 +105,9 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 
 | AB. Earthing screening (A7) + TCC-derived arc-flash clearing (A3 remainder) | ✅ (session 7) | `checks/earthing.py`: Sverak grid R + Dwight rod R, parallel combination, rods-needed for target (default 1 Ω BNBC context), `POST /checks/earthing`; hand-calc tests. `checks/tcc.py::clearing_times_from_relays` (fastest tripping relay at bus + breaker time 0.05 s default); arc-flash 2018 gains `clearing_from_tcc`, rows tagged `clearing_source/protecting_relay`. `test_earthing_tcc_clearing.py` 6 passed. A3 fully done. **Sidecar rebuild still pending.** |
 
+| AC. Web B3 viewer + B6 workspace tabs + B7 search (delegated, lead-verified) | ✅ (session 7) | Store tabs (`openTab/switchTab/closeTab`, snapshot-on-switch, dirty dots; `store.test.ts` 14 tests); tab bar above canvas; Git section branch select/switch/create + diff-vs-HEAD panel (rows select elements on canvas); project search box (core `/project/search`, click → scenario tab + select); palette additions. Web lint + **76 passed** + build (lead re-ran). |
+| AD. ANSI C37.010 decrement duty (A6) | ✅ screening (session 7) | `solvers/ansi_sc.py`: Zbus superposition split (local machine fraction per bus), machine decrement fit `0.62+0.38exp(-t/0.30)` at contact parting (default 3 cycles, payload `contact_parting_cycles`), asymmetry factor `sqrt(1+2exp(-2t/Ta))`, thermal `ith` via DC-decay m-factor (`thermal_time_s` default 1 s). Additive `interrupting_ka`/`local_generation_fraction` on `ShortCircuitBusResult` (schema+TS regenerated, purely additive diff). `test_ansi_decrement.py` 6 passed; old `ith is None` assertion updated. Full core **221 passed**. Still screening accuracy — full C37.010 network reduction not done. **Sidecar rebuild still pending.** |
+
 ### Engineering decisions / gotchas (don't re-litigate)
 - **SC hand-calc:** at the infeed bus Ik'' = S''kQ / (√3·Un) — the c-factor cancels because Z_Q = c·Un²/S''kQ, and R/X only splits |Z_Q|. 250 MVA @ 11 kV → **13.122 kA**. The 14.434 kA (1.1·S/(√3·Un)) in Brief 8 was wrong; the test now asserts 13.122 ± 1e-3.
 - pandapower 3: use keyword args for every `create_*`; `tap_changer_type="Ratio"` when taps exist; bus coords live in `net.bus["geo"]`.
@@ -160,6 +163,7 @@ Milestone 1–2 foundation: **all three units done, reviewed, committed** (2026-
 - **2026-12-12 (session 7, Kilo)** D1/D5/D7 core: DC load flow + shared DC network builder, PTDF + finite-difference voltage sensitivities, line-constants calculator (overhead/cable), 4 new endpoints; `test_dc_sensitivities_line_constants.py` 8 passed with hand calcs. Web Study actions for these still pending. B3-web/B6/B7 web unit running in parallel (disjoint files).
 
 - **2026-12-12 (session 7, Kilo)** D1/D5/D7 core: DC load flow + shared DC network builder, PTDF + finite-difference voltage sensitivities, line-constants calculator (overhead/cable), 4 new endpoints; `test_dc_sensitivities_line_constants.py` 8 passed with hand calcs. Web Study actions for these still pending. B3-web/B6/B7 web unit running in parallel (disjoint files).
+- **2026-12-12 (session 7, Kilo)** A7 earthing screening + A3 TCC-derived clearing (row AB, `e403616`). Web unit (B3 viewer/B6 tabs/B7 search) completed and lead-verified: web 76 passed. A6 ANSI decrement interrupting duty + ith (row AD). Full core **221 passed**, web lint+tests+build green. Sidecar/installer rebuild still pending (rows U–AD).
 
 ## 9. How to resume (for a new agent)
 
