@@ -47,7 +47,10 @@
     ],
     "rates": {
       "USD": "rates/usd.json",
-      "EUR": "rates/eur.json"
+      "EUR": "rates/eur.json",
+      "GBP": "rates/gbp.json",
+      "INR": "rates/inr.json",
+      "AED": "rates/aed.json"
     },
     "templates": {
       "compliance_pdf": "templates/compliance_report.html.j2"

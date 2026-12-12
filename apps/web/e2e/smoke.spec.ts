@@ -132,6 +132,16 @@ test("auto-size cables: factory feeder passes all criteria", async ({ page }) =>
   await expect(page.locator(".titlebar")).toBeVisible();
 });
 
+test("BOM export: pick GBP, download XLSX workbook", async ({ page }) => {
+  await gotoApp(page);
+  await page.locator("#sec-outputs select").selectOption("GBP");
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#sec-outputs button", { hasText: "BOM (XLSX)" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toContain("gbp");
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+});
+
 test("theme toggle persists to dark mode", async ({ page }) => {
   await gotoApp(page);
   await page.locator(".statusbar .mini-button").click();

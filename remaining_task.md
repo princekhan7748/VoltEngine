@@ -97,9 +97,9 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 
 ### E. BOM / reporting
 
-- [ ] **E1. Currency completeness:** GBP, INR, AED with per-pack rate tables and a currency selector.
+- [x] **E1. Currency completeness:** GBP, INR, AED with per-pack rate tables and a currency selector. — Done (session 7): GBP/INR/AED cards generated from each pack's USD card at a documented indicative FX snapshot (GBP 1.27 USD/GBP, INR 86/USD, AED 3.6725 peg; every item's source_note says "replace with local supplier quotation"), packs validated + registry relocked; web BOM currency selector (Outputs section). `core/tests/test_bom_export.py` asserts all packs offer GBP/INR/AED with the USD key set and GBP totals follow the FX snapshot.
 - [ ] **E2. Editable rate cards** persisted per project/pack (no more constants).
-- [ ] **E3. BOM XLSX/CSV export** with grouped cable schedule and switchgear quantities.
+- [x] **E3. BOM XLSX/CSV export** with grouped cable schedule and switchgear quantities. — Done (session 7): `reporting/bom_export.py` + `POST /bom/export` (XLSX sheets BOM / Cable schedule (grouped by catalog_ref, meters incl. parallel) / Switchgear & equipment / Totals; CSV flat items + totals), web Outputs buttons + command palette. Tests: `core/tests/test_bom_export.py` 5 passed (factory cable schedule 160 m), E2E GBP XLSX download passes.
 - [ ] **E4. Compliance dashboard** loading pass/fail checks from `rules.yaml` with one-click report.
 - [ ] **E5. Report contents:** SLD image, LF, SC, cable schedule, arc-flash labels; DOCX export.
 - [ ] **E6. Regional filing templates** (BNBC/RAJUK/DPDC/DESCO first; EU/CEA/GCC later).

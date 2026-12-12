@@ -243,6 +243,41 @@ def bom(payload: dict) -> dict:
     return result
 
 
+@app.post("/bom/export")
+def bom_export(payload: dict) -> Response:
+    """BOM as .xlsx (grouped cable schedule + switchgear quantities) or .csv."""
+    from voltengine.reporting.bom_export import bom_csv_text, bom_workbook_bytes
+
+    try:
+        grid = _grid(payload)
+    except (ValidationError, TypeError, ValueError) as exc:
+        errors = exc.errors() if isinstance(exc, ValidationError) else [{"msg": str(exc)}]
+        raise HTTPException(status_code=400, detail={"errors": errors})
+
+    pack = _resolve_pack_for_bom(payload, grid)
+    currency = payload.get("currency") or _default_currency(pack)
+    try:
+        result = generate_bom(grid, pack, currency)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    fmt = str(payload.get("format", "xlsx")).lower()
+    stem = f"voltengine-bom-{currency.lower()}"
+    if fmt == "csv":
+        return Response(
+            content=bom_csv_text(result),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{stem}.csv"'},
+        )
+    if fmt != "xlsx":
+        raise HTTPException(status_code=400, detail={"errors": [{"msg": f"Unknown BOM export format: {fmt}"}]})
+    return Response(
+        content=bom_workbook_bytes(result),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{stem}.xlsx"'},
+    )
+
+
 @app.post("/report/compliance")
 def compliance_report(payload: dict) -> Response:
     """Generate an HTML compliance report for the given grid and pack."""

@@ -45,7 +45,10 @@
       "catalog/relays_tcc.json"
     ],
     "rates": {
-      "USD": "rates/usd.json"
+      "USD": "rates/usd.json",
+      "GBP": "rates/gbp.json",
+      "INR": "rates/inr.json",
+      "AED": "rates/aed.json"
     },
     "templates": {
       "compliance_pdf": "templates/compliance_report.html.j2"

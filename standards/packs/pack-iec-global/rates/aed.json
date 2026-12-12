@@ -1,0 +1,528 @@
+{
+  "currency": "AED",
+  "effective_date": "2026-12-01",
+  "items": {
+    "cb-mccb-100": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-160": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-250": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-400": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-mccb-630": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-800": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-1000": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-1250": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-1600": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-2000": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-2500": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-3200": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-acb-4000": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-vcb-11kv-630": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cb-vcb-11kv-1250": {
+      "unit": "each",
+      "material_cost": 3305.25,
+      "installation_cost": 661.05,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-16": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-25": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-35": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-50": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-70": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-95": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-120": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-150": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-185": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-240": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-4c-300": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-35": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-50": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-70": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-95": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-120": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-150": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-185": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-240": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-11kv-300": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-35": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-50": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-70": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-95": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-120": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-150": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-185": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-240": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-11kv-300": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-120": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-150": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-185": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-240": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-cu-xlpe-1c-33kv-300": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-33kv-95": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-33kv-120": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-33kv-150": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-33kv-185": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-33kv-240": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "cbl-iec-al-xlpe-1c-33kv-300": {
+      "unit": "meter",
+      "material_cost": 440.7,
+      "installation_cost": 102.83,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "inv-pv-50kw": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "inv-pv-100kw": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "inv-pv-150kw": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "inv-pv-250kw": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 4407.0,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-250": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-315": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-400": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-500": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-630": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-800": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-1000": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-1250": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-1600": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-2000": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-11-0415-2500": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-33-11-5000": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-33-11-7500": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-33-11-10000": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-33-11-15000": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    },
+    "tx-iec-33-11-20000": {
+      "unit": "each",
+      "material_cost": 66105.0,
+      "installation_cost": 12853.75,
+      "source_note": "Indicative placeholder AED converted from pack USD rate at FX USD x 3.6725 (AED peg), snapshot 2026-12; replace with local supplier quotation."
+    }
+  }
+}

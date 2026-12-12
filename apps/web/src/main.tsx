@@ -316,6 +316,7 @@ function App() {
   const [faultCase, setFaultCase] = useState<FaultCase>("max");
   const [targetBusId, setTargetBusId] = useState("");
   const [motorKva, setMotorKva] = useState("100");
+  const [bomCurrency, setBomCurrency] = useState("");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [tccReport, setTccReport] = useState<TccReport | null>(null);
   const [tccBusy, setTccBusy] = useState(false);
@@ -550,19 +551,38 @@ function App() {
       const response = await fetch(`${base}/bom`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id }),
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...(bomCurrency ? { currency: bomCurrency } : {}) }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail ?? `HTTP ${response.status}`);
       const totals = payload.totals ?? {};
-      downloadTextFile("voltengine-bom.json", JSON.stringify(payload, null, 2), "application/json");
+      downloadTextFile(`voltengine-bom${bomCurrency ? `-${bomCurrency.toLowerCase()}` : ""}.json`, JSON.stringify(payload, null, 2), "application/json");
       log("success", `BOM: ${(payload.items ?? []).length} items · ${payload.currency ?? ""} ${totals.grand_total ?? "—"} (material ${totals.material ?? "—"} + installation ${totals.installation ?? "—"}).`);
     } catch (error) {
       log("error", `BOM failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [grid, log, resolveApiBase]);
+  }, [bomCurrency, grid, log, resolveApiBase]);
+
+  const exportBomFile = useCallback(async (format: "xlsx" | "csv") => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/bom/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, pack_id: grid.standards_pack?.id ?? FALLBACK_PACKS[0].id, ...(bomCurrency ? { currency: bomCurrency } : {}), format }),
+      });
+      if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
+      downloadBlob(await response.blob(), `voltengine-bom${bomCurrency ? `-${bomCurrency.toLowerCase()}` : ""}.${format}`);
+      log("success", `BOM downloaded (${format.toUpperCase()}${bomCurrency ? `, ${bomCurrency}` : ", pack default currency"}).`);
+    } catch (error) {
+      log("error", `BOM ${format.toUpperCase()} export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [bomCurrency, grid, log, resolveApiBase]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
@@ -1072,6 +1092,7 @@ function App() {
     analysis?.action === "cable_sizing" ? (analysis.payload as CableSizingReport) : null;
   const packId = grid.standards_pack?.id ?? FALLBACK_PACKS[0].id;
   const activePack = packInfos.find((pack) => pack.id === packId);
+  const packCurrencies = activePack?.currencies?.length ? activePack.currencies : ["USD", "EUR", "BDT", "GBP", "INR", "AED"];
 
   const sheetTable = (title: string, kind: ElementKind, columns: Array<[string, string]>) => (
     <div className="sheet-block" key={kind}>
@@ -1304,8 +1325,11 @@ function App() {
           </section>
           <section className="pack-manager-section" id="sec-outputs">
             <div className="section-heading"><span>Outputs</span><span className="eyebrow">from active pack</span></div>
+            <label className="study-field"><span>BOM currency</span><select value={bomCurrency} onChange={(event) => setBomCurrency(event.target.value)}><option value="">Pack default</option>{packCurrencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
             <div className="study-file-actions">
               <button disabled={busy} onClick={() => void generateBom()}>Bill of materials</button>
+              <button disabled={busy} onClick={() => void exportBomFile("xlsx")}>BOM (XLSX)</button>
+              <button disabled={busy} onClick={() => void exportBomFile("csv")}>BOM (CSV)</button>
               <button disabled={busy} onClick={() => void exportReport()}>Report (HTML)</button>
               <button disabled={busy} onClick={() => void exportReportPdf()}>Report (PDF)</button>
               <button disabled={busy} onClick={() => void exportXlsx()}>Results (XLSX)</button>
@@ -1583,6 +1607,8 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void save(false); }}>Save VoltGrid <kbd>Ctrl S</kbd></button>
         <button onClick={() => { setCommandOpen(false); void save(true); }}>Save VoltGrid As… <kbd>Ctrl Shift S</kbd></button>
         <button onClick={() => { setCommandOpen(false); void generateBom(); }}>Bill of materials (BOM)</button>
+        <button onClick={() => { setCommandOpen(false); void exportBomFile("xlsx"); }}>Export BOM workbook (XLSX)</button>
+        <button onClick={() => { setCommandOpen(false); void exportBomFile("csv"); }}>Export BOM (CSV)</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
         <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>
