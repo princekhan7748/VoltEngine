@@ -519,6 +519,30 @@ def arc_flash(payload: dict) -> dict:
     return {"rows": rows, "edition": "2002", "solver": sc.solver}
 
 
+@app.post("/checks/arc-flash/labels")
+def arc_flash_labels(payload: dict) -> Response:
+    """NFPA 70E equipment label sheet (PDF) from an IEEE 1584-2018 study."""
+    from voltengine.reporting.labels import render_arc_flash_labels_pdf
+
+    grid = _parse_grid(payload)
+    body = arc_flash({**payload, "edition": "2018"})
+    names = {bus.id: bus.name or bus.id for bus in grid.buses}
+    rows = []
+    for row in body.get("rows", []):
+        enriched = dict(row)
+        enriched["bus_name"] = names.get(row.get("bus_id"), row.get("bus_id"))
+        rows.append(enriched)
+    try:
+        pdf_bytes = render_arc_flash_labels_pdf(rows, grid_name=grid.name or grid.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="voltengine-arc-flash-labels.pdf"'},
+    )
+
+
 @app.post("/checks/tcc")
 def tcc_coordination(payload: dict) -> dict:
     """TCC coordination report: relay operating times, CTI pair margins, curves.

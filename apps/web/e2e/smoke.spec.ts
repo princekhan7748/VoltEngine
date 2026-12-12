@@ -149,6 +149,19 @@ test("arc flash study runs the IEEE 1584-2018 model", async ({ page }) => {
   await expect(page.locator(".analysis-wrap")).toContainText("IEEE 1584-2018", { timeout: 60_000 });
   await expect(page.locator(".analysis-wrap")).toContainText("PPE category");
   await expect(page.locator(".titlebar")).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator(".analysis-wrap button", { hasText: "NFPA 70E labels" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("voltengine-arc-flash-labels.pdf");
+});
+
+test("SLD export downloads SVG", async ({ page }) => {
+  await gotoApp(page);
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator(".grouped-toolbar button", { hasText: "SLD SVG" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("voltengine-sld.svg");
 });
 
 test("theme toggle persists to dark mode", async ({ page }) => {

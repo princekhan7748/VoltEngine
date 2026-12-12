@@ -42,6 +42,7 @@ import {
   type TccReport,
 } from "./model/tcc";
 import { applyCableProposal, type CableSizingReport } from "./model/cable";
+import { buildSldSvg, svgToPngBlob } from "./model/sldExport";
 import {
   buildStudyRequest,
   extractTable,
@@ -583,6 +584,39 @@ function App() {
       setBusy(false);
     }
   }, [bomCurrency, grid, log, resolveApiBase]);
+
+  const downloadArcLabels = useCallback(async () => {
+    setBusy(true);
+    try {
+      const base = await resolveApiBase();
+      const response = await fetch(`${base}/checks/arc-flash/labels`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, edition: "2018", electrode_configuration: "VCB" }),
+      });
+      if (!response.ok) throw new Error(errorDetail(await response.json().catch(() => ({})), `HTTP ${response.status}`));
+      downloadBlob(await response.blob(), "voltengine-arc-flash-labels.pdf");
+      log("success", "NFPA 70E arc-flash labels downloaded (PDF).");
+    } catch (error) {
+      log("error", `Arc-flash label export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  }, [grid, log, resolveApiBase]);
+
+  const downloadSld = useCallback(async (format: "svg" | "png") => {
+    try {
+      const { svg, width, height } = buildSldSvg(grid);
+      if (format === "svg") {
+        downloadTextFile("voltengine-sld.svg", svg, "image/svg+xml");
+      } else {
+        downloadBlob(await svgToPngBlob(svg, width, height), "voltengine-sld.png");
+      }
+      log("success", `Single-line diagram downloaded (${format.toUpperCase()}).`);
+    } catch (error) {
+      log("error", `SLD ${format.toUpperCase()} export failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [grid, log]);
 
   const exportReport = useCallback(async () => {
     setBusy(true);
@@ -1236,6 +1270,8 @@ function App() {
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportReport()} title="Compliance report (HTML) from the active Standards Pack template">Report</button>
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportReportPdf()} title="Compliance report (PDF) from the active Standards Pack template">PDF</button>
             <button className="toolbar-btn" disabled={busy} onClick={() => void exportXlsx()} title="Study results workbook (.xlsx): load flow + short circuit">XLSX</button>
+            <button className="toolbar-btn" onClick={() => void downloadSld("svg")} title="Single-line diagram (.svg)">SLD SVG</button>
+            <button className="toolbar-btn" onClick={() => void downloadSld("png")} title="Single-line diagram (.png, 2x)">SLD PNG</button>
           </div>
         </section>
         <section className="toolbar-group" aria-label="Help">
@@ -1488,7 +1524,7 @@ function App() {
           {activeTab === "Console" && <div className="console-list">{logs.map((entry, index) => <div className={`console-line ${entry.level}`} key={`${entry.time}-${index}`}><time>{entry.time}</time><span>{entry.text}</span></div>)}</div>}
           {activeTab === "Studies" && (analysis
             ? <div className="analysis-wrap">
-                <div className="analysis-head"><b>{analysis.title}</b><ul className="analysis-summary">{analysis.summary.map((line, index) => <li key={index}>{line}</li>)}</ul></div>
+                <div className="analysis-head"><b>{analysis.title}</b><ul className="analysis-summary">{analysis.summary.map((line, index) => <li key={index}>{line}</li>)}</ul>{analysis.action === "arc_flash" && <button className="toolbar-btn" disabled={busy} onClick={() => void downloadArcLabels()}>NFPA 70E labels (PDF)</button>}</div>
                 {analysisTable && <div className="results-table-wrap analysis-table"><table><thead><tr>{analysisTable.columns.map((col) => <th key={col}>{col}</th>)}</tr></thead><tbody>
                   {analysisTable.rows.slice(0, 200).map((row, index) => <tr key={index}>{analysisTable.columns.map((col) => <td className="mono" key={col}>{formatCell(row[col])}</td>)}</tr>)}
                 </tbody></table></div>}
@@ -1609,6 +1645,8 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void generateBom(); }}>Bill of materials (BOM)</button>
         <button onClick={() => { setCommandOpen(false); void exportBomFile("xlsx"); }}>Export BOM workbook (XLSX)</button>
         <button onClick={() => { setCommandOpen(false); void exportBomFile("csv"); }}>Export BOM (CSV)</button>
+        <button onClick={() => { setCommandOpen(false); void downloadSld("svg"); }}>Export SLD (SVG)</button>
+        <button onClick={() => { setCommandOpen(false); void downloadSld("png"); }}>Export SLD (PNG)</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
         <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>

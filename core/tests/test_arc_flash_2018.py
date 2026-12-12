@@ -136,3 +136,17 @@ def test_endpoint_2018_edition_factory_grid():
     # Default edition stays the 2002 screening model (backward compatible).
     legacy = client.post("/checks/arc-flash", json={"grid": grid}).json()
     assert legacy["edition"] == "2002"
+
+
+def test_arc_flash_labels_pdf_endpoint():
+    from voltengine.reporting.labels import render_arc_flash_labels_pdf
+
+    result = _annex_d2()
+    pdf = render_arc_flash_labels_pdf([{"bus_id": "bus-04kv", **result}], grid_name="Factory LV")
+    assert pdf[:4] == b"%PDF"
+
+    grid = json.loads((Path(__file__).resolve().parents[2] / "examples" / "factory_substation.volt.json").read_text(encoding="utf-8"))
+    response = TestClient(app).post("/checks/arc-flash/labels", json={"grid": grid, "edition": "2018"})
+    assert response.status_code == 200
+    assert response.content[:4] == b"%PDF"
+    assert "voltengine-arc-flash-labels.pdf" in response.headers.get("content-disposition", "")
