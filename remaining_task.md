@@ -86,13 +86,13 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 
 ### D. Analysis depth
 
-- [ ] **D1. DC load flow.**
+- [~] **D1. DC load flow.** — Core done (session 7): `solvers/dc_load_flow.py` (P=Bθ, slack balance, branch flows) + `POST /studies/dc-load-flow`, hand-checked 2-bus in `test_dc_sensitivities_line_constants.py`. Web Study action still pending.
 - [ ] **D2. OpenDSS 3-phase unbalanced power flow** + IEEE 519 harmonic compliance (current harmonics is a screening scan).
 - [ ] **D3. PyPSA 8760-hour DER/BESS techno-economic optimization + hosting capacity.**
 - [ ] **D4. ANDES RMS transient stability** with saved event scenarios (fault/clear/trip), plots, GPL isolation. Current dynamics = classical swing only.
-- [ ] **D5. Sensitivity analysis** (dV/dQ, flow sensitivities) from the Jacobian.
+- [~] **D5. Sensitivity analysis** (dV/dQ, flow sensitivities) from the Jacobian. — Core done (session 7): PTDF flow sensitivities from DC B′ inverse + finite-difference dV/dP/dQ around AC LF (`solvers/sensitivities.py`, `/studies/sensitivities/{flow,voltage}`), signs/cap hand-checked. Web buttons pending.
 - [ ] **D6. N-1-1 / corrective actions / security-constrained OPF.** Current N-1 and OPF are basic.
-- [ ] **D7. Line-constants calculator** (tower/cable geometry → R/X/B).
+- [~] **D7. Line-constants calculator** (tower/cable geometry → R/X/B). — Core done (session 7): `solvers/line_constants.py` (overhead GMD + Carson zero-seq + potential-coefficient capacitance; concentric cable), `POST /studies/line-constants`, hand-value tests. Web form pending.
 - [ ] **D8. RAW export + CGMES import** (RAW import exists).
 
 ### E. BOM / reporting

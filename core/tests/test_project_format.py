@@ -211,3 +211,27 @@ def test_pack_api_endpoints(tmp_path):
     assert r.status_code == 200 and r.json() == []
     r = client.post("/packs/rollback", json={"pack_id": "pack-iec-global", "root": str(root.parent)})
     assert r.status_code == 400
+
+def test_search_project_matches_names_ids_and_annotations(tmp_path):
+    from voltengine.project.project import search_project
+
+    folder = tmp_path / "s.volt"
+    init_project(folder)
+    grid = _grid()
+    grid["buses"][1]["name"] = "MCC Board"
+    grid["annotations"] = [{"id": "note-1", "text": "Check earthing pit", "x": 0, "y": 0}]
+    save_scenario(folder, "main", grid)
+    save_scenario(folder, "alt", _grid("g2"))
+
+    hits = search_project(folder, "mcc")
+    assert [(h["scenario_id"], h["id"]) for h in hits["matches"]] == [("main", "B2")]
+    hits = search_project(folder, "EARTHING")
+    assert hits["matches"][0]["list"] == "annotations"
+    hits = search_project(folder, "g1")
+    assert hits["matches"][0]["id"] == "g1" and hits["matches"][0]["list"] == ""
+    assert search_project(folder, "  ")["matches"] == []
+    capped = search_project(folder, "b", limit=1)
+    assert len(capped["matches"]) == 1 and capped["truncated"] is True
+    # Plain folder of .volt.json files also works.
+    plain = search_project(str(folder / "scenarios"), "mcc")
+    assert plain["matches"][0]["id"] == "B2"

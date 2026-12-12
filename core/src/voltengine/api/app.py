@@ -36,6 +36,9 @@ from voltengine.solvers.timeseries import run_time_series
 from voltengine.solvers.opf import run_opf
 from voltengine.solvers.curves import pv_curve, qv_curve
 from voltengine.solvers.dynamics import simulate_transient_stability
+from voltengine.solvers.dc_load_flow import run_dc_load_flow
+from voltengine.solvers.sensitivities import flow_sensitivities, voltage_sensitivities
+from voltengine.solvers.line_constants import CableRequest, OverheadRequest, line_constants
 from voltengine.solvers.raw_import import parse_raw_text
 from voltengine.solvers.layout import apply_layout, auto_layout
 from voltengine.project.diff import diff_against_ref, diff_grids
@@ -58,6 +61,7 @@ from voltengine.project.project import (
     pin_pack,
     project_summary,
     save_scenario,
+    search_project,
     set_active_scenario,
 )
 from voltengine.packs.installer import PackInstallError, install_pack, list_backups, rollback_pack
@@ -423,7 +427,6 @@ def qv_curve_endpoint(payload: dict) -> dict:
 
 @app.post("/studies/dynamics")
 def dynamics(payload: dict) -> dict:
-    """Classical-model transient stability (swing equations, fault events)."""
     grid = _parse_grid(payload)
     return simulate_transient_stability(
         grid,
@@ -433,6 +436,53 @@ def dynamics(payload: dict) -> dict:
         dt_s=float(payload.get("dt_s", 0.005)),
         fault_impedance_pu=float(payload.get("fault_impedance_pu", 0.05)),
     )
+
+
+@app.post("/studies/dc-load-flow")
+def dc_load_flow_endpoint(payload: dict) -> dict:
+    """DC (linearised) load flow: bus angles and branch MW flows."""
+    grid = _parse_grid(payload)
+    try:
+        return run_dc_load_flow(grid)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/sensitivities/flow")
+def flow_sensitivities_endpoint(payload: dict) -> dict:
+    """PTDF branch-flow sensitivities from the DC model."""
+    grid = _parse_grid(payload)
+    try:
+        return flow_sensitivities(grid)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/sensitivities/voltage")
+def voltage_sensitivities_endpoint(payload: dict) -> dict:
+    """Finite-difference dV/dP and dV/dQ around the AC load flow."""
+    grid = _parse_grid(payload)
+    try:
+        return voltage_sensitivities(
+            grid,
+            max_injection_buses=int(payload.get("max_injection_buses", 20)),
+            bus_ids=payload.get("bus_ids"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/studies/line-constants")
+def line_constants_endpoint(payload: dict) -> dict:
+    """Line constants from conductor geometry (overhead or cable)."""
+    try:
+        if payload.get("kind") == "cable":
+            request = CableRequest.model_validate(payload)
+        else:
+            request = OverheadRequest.model_validate(payload)
+        return line_constants(request)
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/checks/harmonics")
@@ -878,6 +928,14 @@ def project_init(payload: dict) -> dict:
 def project_summary_endpoint(folder: str) -> dict:
     try:
         return project_summary(folder)
+    except (ProjectError, OSError, ValidationError) as exc:
+        raise _project_error(exc) from exc
+
+
+@app.get("/project/search")
+def project_search_endpoint(folder: str, query: str, limit: int = 50) -> dict:
+    try:
+        return search_project(folder, query, limit)
     except (ProjectError, OSError, ValidationError) as exc:
         raise _project_error(exc) from exc
 

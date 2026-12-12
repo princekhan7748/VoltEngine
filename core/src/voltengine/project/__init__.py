@@ -20,6 +20,7 @@ from voltengine.project.project import (
     pin_pack,
     project_summary,
     save_scenario,
+    search_project,
     set_active_scenario,
 )
 
@@ -42,5 +43,6 @@ __all__ = [
     "project_summary",
     "repo_status",
     "save_scenario",
+    "search_project",
     "set_active_scenario",
 ]

@@ -281,6 +281,59 @@ def pin_pack(
     return project_summary(root)
 
 
+_SEARCH_LISTS = (
+    "buses", "external_grids", "lines", "transformers", "loads",
+    "static_generators", "generators", "storages", "shunts", "switches",
+    "relays", "coordination_pairs", "annotations",
+)
+
+
+def search_project(folder: str | Path, query: str, limit: int = 50) -> dict[str, Any]:
+    """Case-insensitive substring search over scenario element ids/names/text (B7).
+
+    Works on a ``.volt`` project directory (all scenarios) or a plain folder
+    of ``*.volt.json`` files. Returns capped, per-scenario-grouped matches.
+    """
+    needle = (query or "").strip().lower()
+    if not needle:
+        return {"query": query, "matches": [], "truncated": False}
+    root = project_root(folder)
+    files: list[tuple[str | None, Path]] = []
+    if is_project_dir(root):
+        manifest = _read_manifest(root)
+        for entry in manifest.get("scenarios", []):
+            files.append((entry.get("id"), root / entry.get("file", "")))
+    elif root.is_dir():
+        files = [(p.stem.removesuffix(".volt"), p) for p in sorted(root.glob("*.volt.json"))]
+    else:
+        raise ProjectError(f"Folder does not exist: {root}")
+    matches: list[dict[str, Any]] = []
+    truncated = False
+    for scenario_id, path in files:
+        if not path.is_file():
+            continue
+        try:
+            grid = VoltGrid.model_validate_json(path.read_text(encoding="utf-8-sig"))
+        except Exception:
+            continue
+        haystacks: list[tuple[str, str, str]] = [(grid.id, "", grid.name or "")]
+        for list_name in _SEARCH_LISTS:
+            for el in getattr(grid, list_name, []):
+                text = getattr(el, "text", "") if list_name == "annotations" else ""
+                haystacks.append((el.id, list_name, getattr(el, "name", "") or text))
+        for eid, list_name, label in haystacks:
+            if needle in eid.lower() or needle in label.lower():
+                if len(matches) >= limit:
+                    truncated = True
+                    break
+                matches.append(
+                    {"scenario_id": scenario_id, "list": list_name, "id": eid, "name": label}
+                )
+        if truncated:
+            break
+    return {"query": query, "matches": matches, "truncated": truncated}
+
+
 def load_grid_any(path: str | Path) -> dict[str, Any]:
     """Load a VoltGrid dict from a project directory or a single grid file."""
     target = Path(path).expanduser()
