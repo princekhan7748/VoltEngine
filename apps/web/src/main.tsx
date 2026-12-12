@@ -10,6 +10,7 @@ import {
   type ElementKind,
   type Grid,
 } from "./model/flow";
+import { applyElkLayout, elkLayoutPositions } from "./model/elkLayout";
 import type {
   Bus,
   CoordinationPair,
@@ -1237,12 +1238,32 @@ function App() {
       select(null);
       const warnings = Array.isArray(payload.warnings) ? payload.warnings.length : 0;
       log("success", `Imported ${file.name}: ${(imported.buses ?? []).length} buses, ${(imported.transformers ?? []).length} transformers, ${warnings} warning(s).`);
+      try {
+        const positions = await elkLayoutPositions(imported);
+        replaceGrid(applyElkLayout(imported, positions), { filePath: null, fileName: file.name });
+        log("success", "Auto-layout (ELK) applied.");
+      } catch (layoutError) {
+        log("error", `ELK layout failed: ${layoutError instanceof Error ? layoutError.message : String(layoutError)}`);
+      }
+      } catch (error) {
+        log("error", `RAW import failed: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        setBusy(false);
+      }
+  }, [log, replaceGrid, resolveApiBase, select]);
+
+  const autoLayout = useCallback(async () => {
+    setBusy(true);
+    try {
+      const positions = await elkLayoutPositions(grid);
+      replaceGrid(applyElkLayout(grid, positions));
+      log("success", "Auto-layout (ELK) applied.");
     } catch (error) {
-      log("error", `RAW import failed: ${error instanceof Error ? error.message : String(error)}`);
+      log("error", `ELK layout failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
-  }, [log, replaceGrid, resolveApiBase, select]);
+  }, [grid, log, replaceGrid]);
 
   const compareWithFile = useCallback(async (file: File) => {
     setBusy(true);
@@ -1653,6 +1674,7 @@ function App() {
             <button className="toolbar-btn" onClick={() => void downloadSld("svg")} title="Single-line diagram (.svg)">SLD SVG</button>
             <button className="toolbar-btn" onClick={() => void downloadSld("png")} title="Single-line diagram (.png, 2x)">SLD PNG</button>
             <button className="toolbar-btn" disabled={busy} onClick={() => void downloadSldPdf()} title="Single-line diagram (PDF, server-rendered; load-flow overlay when results exist)">SLD PDF</button>
+            <button className="toolbar-btn" disabled={busy} onClick={() => void autoLayout()} title="Auto-layout with ELK">Auto-layout</button>
           </div>
         </section>
         <section className="toolbar-group" aria-label="Help">
@@ -2267,6 +2289,7 @@ function App() {
         <button onClick={() => { setCommandOpen(false); void downloadSld("svg"); }}>Export SLD (SVG)</button>
         <button onClick={() => { setCommandOpen(false); void downloadSld("png"); }}>Export SLD (PNG)</button>
         <button onClick={() => { setCommandOpen(false); void downloadSldPdf(); }}>Export SLD as PDF</button>
+        <button onClick={() => { setCommandOpen(false); void autoLayout(); }}>Auto-layout (ELK)</button>
         <button onClick={() => { setCommandOpen(false); void exportReport(); }}>Export compliance report</button>
         <button onClick={() => { setCommandOpen(false); void exportReportPdf(); }}>Export compliance report (PDF)</button>
         <button onClick={() => { setCommandOpen(false); void exportXlsx(); }}>Export results workbook (XLSX)</button>

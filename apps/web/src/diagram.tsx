@@ -289,6 +289,7 @@ export function SldCanvas({ onDropElement }: { onDropElement: (kind: ElementKind
         onPaneClick={() => select(null)}
         fitView
         fitViewOptions={{ padding: 0.22 }}
+        onlyRenderVisibleElements
         snapToGrid
         snapGrid={[16, 16]}
         connectionLineStyle={{ stroke: canvasTheme.accent, strokeWidth: 2 }}
