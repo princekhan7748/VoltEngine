@@ -33,7 +33,8 @@ export type StudyActionId =
   | "dynamics_andes"
   | "ieee519"
   | "pypsa_der"
-  | "hosting_capacity";
+  | "hosting_capacity"
+  | "scopf";
 
 export type StudyAction = { id: StudyActionId; label: string; description: string };
 
@@ -61,6 +62,7 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "ieee519", label: "IEEE 519 check", description: "Harmonic-current limits at the target bus from Isc/IL (default 5th/7th/11th)" },
   { id: "pypsa_der", label: "DER/BESS dispatch (8760 h)", description: "PyPSA hourly DER + storage dispatch optimisation over a full year (synthesised profiles)" },
   { id: "hosting_capacity", label: "PV hosting capacity", description: "Additional PV (MW) the target bus can host before overload/curtailment (168 h representative week)" },
+  { id: "scopf", label: "SCOPF (N-1 secure OPF)", description: "Base OPF + N-1 screening + corrective redispatch until secure (heuristic loop)" },
 ];
 
 export type LineConstantsForm = {
@@ -288,6 +290,8 @@ export function buildStudyRequest(
       return { endpoint: "/studies/pypsa-der", body: { grid, hours: 8760 } };
     case "hosting_capacity":
       return { endpoint: "/studies/hosting-capacity", body: { grid, bus_id: targetBusId, hours: 168 } };
+    case "scopf":
+      return { endpoint: "/studies/scop-f", body: { grid, pack_id: packId } };
   }
 }
 
@@ -573,6 +577,17 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         `Hosting capacity at ${String(body.bus_id ?? "target bus")}: ${fmt(body.hosting_mw, 3)} MW additional PV (existing ${fmt(body.existing_pv_mw, 3)} MW · ${fmt(body.hours, 0)} h horizon).`,
         body.binding_element ? `Binding element: ${String(body.binding_element)}.` : "No element at its limit in the final feasible solve.",
         ...notes.slice(0, 3),
+      ];
+    }
+    case "scopf": {
+      const dispatch = rec(body.dispatch_mw);
+      const dispatchEntries = Object.entries(dispatch).map(([id, mw]) => `${id} ${fmt(mw)} MW`);
+      const iterations = Array.isArray(body.iterations) ? body.iterations : [];
+      const messages = Array.isArray(body.messages) ? body.messages.map(String) : [];
+      return [
+        `SCOPF: ${body.secure ? "SECURE" : "not secure"} after ${iterations.length} corrective iteration(s).`,
+        dispatchEntries.length ? `Dispatch — ${dispatchEntries.join(" · ")}` : "No dispatch returned.",
+        ...messages.slice(0, 3),
       ];
     }
     case "dashboard": {
