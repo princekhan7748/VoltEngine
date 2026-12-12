@@ -1,4 +1,4 @@
-﻿# VoltEngine — HANDOFF (read this first)
+# VoltEngine — HANDOFF (read this first)
 
 > **Purpose:** let any AI agent (Claude, Codex/ChatGPT, Gemini, Copilot…) pick up the build exactly where the last one stopped.
 > **Rule for whoever works here:** update the *Status board* and *Log* sections before you stop, every time. Keep entries short and dated (Asia/Dhaka, UTC+6).
