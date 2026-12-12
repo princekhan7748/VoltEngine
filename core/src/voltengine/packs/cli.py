@@ -44,17 +44,58 @@ def lock(root: str | Path | None = None) -> Path:
     out={'registry_version':'1.0','updated_at':'2026-12-08T00:00:00Z','packs':entries}
     target=standards_root/'registry.json';target.write_text(json.dumps(out,indent=2)+'\n',encoding='utf-8');return target
 
+def search_catalog(pack: str | Path, query: str, kind: str | None = None, limit: int = 100) -> list[dict]:
+    """Case-insensitive substring search over a pack's catalog records.
+
+    Matches against every field value (id, name, numeric ratings rendered
+    as text). ``kind`` restricts to one catalog file stem (e.g. ``cables``)
+    or record ``type`` (e.g. ``cable``). Returns records augmented with
+    ``pack`` and ``kind`` keys, sorted by id.
+    """
+    pack_dir = Path(pack).resolve()
+    manifest_path = pack_dir / 'pack.volt.json'
+    if not manifest_path.is_file():
+        raise ValueError(f'not a pack directory (missing pack.volt.json): {pack_dir}')
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
+    needle = query.strip().lower()
+    hits: list[dict] = []
+    for rel in manifest['entry_points'].get('catalog', []):
+        stem = Path(rel).stem
+        value = json.loads((pack_dir / rel).read_text(encoding='utf-8-sig'))
+        records = value if isinstance(value, list) else value.get('items', [])
+        for record in records:
+            if kind and kind not in (stem, str(record.get('type', ''))):
+                continue
+            if needle and not any(needle in str(v).lower() for v in record.values()):
+                continue
+            hits.append({**record, 'pack': manifest['id'], 'kind': stem})
+    hits.sort(key=lambda r: (r.get('id') or ''))
+    return hits[:limit]
+
 def main(argv=None) -> int:
     parser=argparse.ArgumentParser(prog='volt-pack'); sub=parser.add_subparsers(dest='command',required=True)
     v=sub.add_parser('validate');v.add_argument('path')
     l=sub.add_parser('lock');l.add_argument('--root',default=None)
     sub.add_parser('list')
+    s=sub.add_parser('search');s.add_argument('query');s.add_argument('--pack',default=None);s.add_argument('--kind',default=None);s.add_argument('--root',default=None)
     args=parser.parse_args(argv)
     try:
         if args.command=='validate':
             validate_pack(args.path)
             print(f'Valid: {Path(args.path)}')
         elif args.command=='lock': print(f'Updated {lock(args.root)}')
+        elif args.command=='search':
+            if args.pack:
+                packs=[Path(args.pack)]
+            else:
+                root=_root(args.root)
+                packs=[p for p in sorted(root.iterdir()) if (p/'pack.volt.json').is_file()]
+            total=0
+            for pack_dir in packs:
+                for hit in search_catalog(pack_dir, args.query, args.kind):
+                    total+=1
+                    print(f"{hit.get('id','')}\t{hit.get('kind','')}\t{hit.get('name','')}\t{hit.get('pack','')}")
+            if total==0: print('(no matches)')
         else:
             for p in list_packs(): print(f"{p['id']}\t{p['version']}")
         return 0

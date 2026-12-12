@@ -107,7 +107,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 
 ### F. Equipment arsenal
 
-- [ ] **F1. Catalog storage decision:** implement the PRD's SQLite catalog or formally amend the PRD to JSON packs; add browse/search UI and runtime Pydantic validation.
+- [~] **F1. Catalog storage decision:** implement the PRD's SQLite catalog or formally amend the PRD to JSON packs; add browse/search UI and runtime Pydantic validation. — Partial (session 8): decision recorded in `docs/catalog-decision.md` — JSON packs retained (git-versioned, SHA-256 registry-locked, schema-validated at load; SQLite deferred with explicit revisit triggers). `volt-pack search <query> [--pack] [--kind]` added (`packs/cli.search_catalog`, 5 tests). Web catalog browse/search UI still pending.
 - [ ] **F2. Manufacturer presets:** Energypac, Adex, Walton, ABB, Schneider, Siemens, Havells, Sungrow, Huawei.
 - [ ] **F3. Relay/fuse/MCCB tripping-curve data + engine** (data-only today).
 - [ ] **F4. Custom/private library import-export** (JSON/CSV), team catalogs.
