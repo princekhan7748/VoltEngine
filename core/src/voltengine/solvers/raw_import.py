@@ -244,12 +244,29 @@ def _collect_blocks(
     return data, skipped, warnings, title, sequential
 
 
+def _system_base_from_header(lines: list[str]) -> float:
+    """SBASE (MVA) from the PSS(R)E IC record (line 2); default 100."""
+    for line in lines[:6]:
+        stripped = line.strip()
+        if stripped.startswith("@!"):
+            continue
+        match = re.match(r"0\s*,\s*([0-9]*\.?[0-9]+)\s*,\s*\d+\s*,", stripped)
+        if match:
+            value = float(match.group(1))
+            if value > 0:
+                return value
+        if stripped:
+            break
+    return _SYSTEM_BASE_MVA
+
+
 def parse_raw_text(
     text: str,
     grid_id: str = "imported-raw",
     name: str | None = None,
 ) -> tuple[VoltGrid, dict]:
     data, skipped, warnings, title, psse_sequential = _collect_blocks(text.splitlines())
+    system_base_mva = _system_base_from_header(text.splitlines())
     used_ids: set[str] = set()
 
     buses: list[Bus] = []
@@ -523,7 +540,7 @@ def parse_raw_text(
             warnings.append(f"branch {raw_i}-{raw_j}: LEN missing; assuming 1.0 km")
             length_km = 1.0
         vn_from = bus_info[from_bus]["vn_kv"]
-        zbase_ohm = vn_from * vn_from / _SYSTEM_BASE_MVA
+        zbase_ohm = vn_from * vn_from / system_base_mva
         if resistance < 0 or reactance < 0:
             warnings.append(f"branch {raw_i}-{raw_j}: negative R/X clamped to 0")
         r_ohm_per_km = max(resistance, 0.0) * zbase_ohm / length_km
@@ -695,7 +712,7 @@ def parse_raw_text(
     grid = VoltGrid(
         id=_sanitize_id_part(grid_id, "imported-raw"),
         name=grid_name,
-        sn_mva=_SYSTEM_BASE_MVA,
+        sn_mva=system_base_mva,
         buses=buses,
         external_grids=external_grids,
         lines=lines_out,
