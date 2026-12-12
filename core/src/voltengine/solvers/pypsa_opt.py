@@ -48,7 +48,9 @@ def _import_pypsa():
     except ImportError as exc:  # pragma: no cover - exercised only without the extra
         raise RuntimeError(
             f"PyPSA optimisation requires the optional pypsa extra: "
-            f"{_INSTALL_HINT} (original error: {exc})"
+            f"{_INSTALL_HINT} — note the packaged desktop sidecar excludes "
+            f"the PyPSA stack by design (installer size), so this study is "
+            f"available in the Python/API install only (original error: {exc})"
         ) from exc
     return pypsa, pd
 

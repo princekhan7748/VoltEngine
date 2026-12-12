@@ -66,6 +66,13 @@ $PyArgs = @(
     "--exclude-module", "_tkinter"
     "--exclude-module", "pytest"
     "--exclude-module", "_pytest"
+    "--exclude-module", "pypsa"
+    "--exclude-module", "linopy"
+    "--exclude-module", "geopandas"
+    "--exclude-module", "plotly"
+    "--exclude-module", "pydeck"
+    "--exclude-module", "seaborn"
+    "--collect-binaries", "opendssdirect"
     $EntryScript
 )
 
