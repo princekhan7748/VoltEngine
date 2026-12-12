@@ -3,8 +3,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { Grid } from "./flow";
 import {
+  buildLineConstantsPayload,
   buildStudyRequest,
   extractTable,
+  LINE_CONSTANT_PRESETS,
   STUDY_ACTIONS,
   summarizeAnalysis,
 } from "./studies";
@@ -62,6 +64,7 @@ describe("buildStudyRequest", () => {
     expect(ids).toContain("flow_sensitivities");
     expect(ids).toContain("voltage_sensitivities");
     expect(ids).toContain("scale_loads");
+    expect(ids).toContain("line_constants");
   });
 });
 
@@ -126,5 +129,99 @@ describe("summarizeAnalysis / extractTable", () => {
 
   it("returns no table for scalar payloads", () => {
     expect(extractTable({ optimal: true })).toBeNull();
+  });
+});
+
+describe("line constants", () => {
+  it("builds the overhead payload with gmr and earth resistivity", () => {
+    const body = buildLineConstantsPayload(LINE_CONSTANT_PRESETS.overhead);
+    expect(body).toEqual({
+      kind: "overhead",
+      frequency_hz: 50,
+      positions: [[-20, 0], [0, 20], [20, 0]],
+      conductor_radius_m: 0.014,
+      gmr_m: 0.0056,
+      resistance_ohm_per_km: 0.19,
+      temperature_c: 20,
+      reference_temperature_c: 20,
+      temp_coefficient_per_c: 0.00393,
+      earth_resistivity_ohm_m: 100,
+    });
+  });
+
+  it("omits optional gmr_m and earth_resistivity_ohm_m when null", () => {
+    const form = { ...LINE_CONSTANT_PRESETS.overhead, gmr_m: null, earth_resistivity_ohm_m: null };
+    const body = buildLineConstantsPayload(form);
+    expect(body).not.toHaveProperty("gmr_m");
+    expect(body).not.toHaveProperty("earth_resistivity_ohm_m");
+  });
+
+  it("builds the cable payload without overhead fields", () => {
+    const body = buildLineConstantsPayload(LINE_CONSTANT_PRESETS.cable);
+    expect(body).toEqual({
+      kind: "cable",
+      frequency_hz: 50,
+      conductor_area_mm2: 95,
+      insulation_thickness_m: 0.0034,
+      relative_permittivity: 2.3,
+      resistance_ohm_per_km_at_reference: 0.25,
+      temperature_c: 20,
+      reference_temperature_c: 20,
+      temp_coefficient_per_c: 0.00393,
+    });
+  });
+
+  it("routes line_constants through buildStudyRequest", () => {
+    const request = buildStudyRequest("line_constants", grid, "pack-iec-global", { ...opts, lineConstants: LINE_CONSTANT_PRESETS.overhead });
+    expect(request.endpoint).toBe("/studies/line-constants");
+    expect(request.body).toMatchObject({ kind: "overhead", positions: [[-20, 0], [0, 20], [20, 0]] });
+  });
+
+  it("summarises overhead results including zero sequence and notes", () => {
+    const lines = summarizeAnalysis("line_constants", {
+      kind: "overhead",
+      r_ohm_per_km: 0.19,
+      x1_ohm_per_km: 0.41,
+      c1_nf_per_km: 123.4,
+      r0_ohm_per_km: 0.32,
+      x0_ohm_per_km: 0.55,
+      c0_nf_per_km: 98.7,
+      notes: ["Zero sequence uses a simplified Carson earth return."],
+    });
+    expect(lines[0]).toContain("R1 0.19");
+    expect(lines[0]).toContain("X1 0.41");
+    expect(lines[0]).toContain("C1 123.4");
+    expect(lines[0]).toContain("Z0 R0 0.32");
+    expect(lines[1]).toContain("Carson earth return");
+  });
+
+  it("summarises cable results without zero sequence", () => {
+    const lines = summarizeAnalysis("line_constants", {
+      kind: "cable",
+      r_ohm_per_km: 0.25,
+      x1_ohm_per_km: 0.12,
+      c1_nf_per_km: 500.5,
+      r0_ohm_per_km: null,
+      x0_ohm_per_km: null,
+      c0_nf_per_km: null,
+      notes: [],
+    });
+    expect(lines[0]).toContain("Cable line constants");
+    expect(lines[0]).toContain("Z0 not modelled");
+  });
+
+  it("extracts line-constants flat payloads as a table", () => {
+    const table = extractTable({
+      kind: "overhead",
+      r_ohm_per_km: 0.19,
+      x1_ohm_per_km: 0.41,
+      c1_nf_per_km: 123.4,
+      r0_ohm_per_km: 0.32,
+      x0_ohm_per_km: 0.55,
+      c0_nf_per_km: 98.7,
+    });
+    expect(table?.columns).toEqual(["kind", "r_ohm_per_km", "x1_ohm_per_km", "c1_nf_per_km", "r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km"]);
+    expect(table?.rows[0].kind).toBe("overhead");
+    expect(table?.rows[0].c1_nf_per_km).toBe(123.4);
   });
 });

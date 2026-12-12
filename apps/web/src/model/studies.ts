@@ -27,7 +27,8 @@ export type StudyActionId =
   | "breaker_duty"
   | "cable_sizing"
   | "areas"
-  | "scale_loads";
+  | "scale_loads"
+  | "line_constants";
 
 export type StudyAction = { id: StudyActionId; label: string; description: string };
 
@@ -49,7 +50,89 @@ export const STUDY_ACTIONS: StudyAction[] = [
   { id: "cable_sizing", label: "Auto-size cables", description: "Next cable size for ampacity, voltage drop + SC withstand" },
   { id: "areas", label: "Area summary", description: "Load/generation totals for the whole grid as one area" },
   { id: "scale_loads", label: "Scale loads ×1.5", description: "Replace the grid with loads scaled by 1.5 (undoable)" },
+  { id: "line_constants", label: "Line constants", description: "Per-km R/X/C from overhead geometry or coaxial cable geometry" },
 ];
+
+export type LineConstantsForm = {
+  kind: "overhead" | "cable";
+  frequency_hz: number;
+  positions: number[][];
+  conductor_radius_m: number | null;
+  gmr_m: number | null;
+  resistance_ohm_per_km: number | null;
+  conductor_area_mm2: number | null;
+  insulation_thickness_m: number | null;
+  relative_permittivity: number;
+  resistance_ohm_per_km_at_reference: number | null;
+  temperature_c: number;
+  reference_temperature_c: number;
+  temp_coefficient_per_c: number;
+  earth_resistivity_ohm_m: number | null;
+};
+
+export const LINE_CONSTANT_PRESETS: Record<"overhead" | "cable", LineConstantsForm> = {
+  overhead: {
+    kind: "overhead",
+    frequency_hz: 50,
+    positions: [[-20, 0], [0, 20], [20, 0]],
+    conductor_radius_m: 0.014,
+    gmr_m: 0.0056,
+    resistance_ohm_per_km: 0.19,
+    conductor_area_mm2: null,
+    insulation_thickness_m: null,
+    relative_permittivity: 2.3,
+    resistance_ohm_per_km_at_reference: null,
+    temperature_c: 20,
+    reference_temperature_c: 20,
+    temp_coefficient_per_c: 0.00393,
+    earth_resistivity_ohm_m: 100,
+  },
+  cable: {
+    kind: "cable",
+    frequency_hz: 50,
+    positions: [],
+    conductor_radius_m: null,
+    gmr_m: null,
+    resistance_ohm_per_km: null,
+    conductor_area_mm2: 95,
+    insulation_thickness_m: 0.0034,
+    relative_permittivity: 2.3,
+    resistance_ohm_per_km_at_reference: 0.25,
+    temperature_c: 20,
+    reference_temperature_c: 20,
+    temp_coefficient_per_c: 0.00393,
+    earth_resistivity_ohm_m: null,
+  },
+};
+
+export function buildLineConstantsPayload(form: LineConstantsForm): Record<string, unknown> {
+  if (form.kind === "overhead") {
+    const body: Record<string, unknown> = {
+      kind: "overhead",
+      frequency_hz: form.frequency_hz,
+      positions: form.positions,
+      conductor_radius_m: form.conductor_radius_m,
+      resistance_ohm_per_km: form.resistance_ohm_per_km,
+      temperature_c: form.temperature_c,
+      reference_temperature_c: form.reference_temperature_c,
+      temp_coefficient_per_c: form.temp_coefficient_per_c,
+    };
+    if (form.gmr_m != null) body.gmr_m = form.gmr_m;
+    if (form.earth_resistivity_ohm_m != null) body.earth_resistivity_ohm_m = form.earth_resistivity_ohm_m;
+    return body;
+  }
+  return {
+    kind: "cable",
+    frequency_hz: form.frequency_hz,
+    conductor_area_mm2: form.conductor_area_mm2,
+    insulation_thickness_m: form.insulation_thickness_m,
+    relative_permittivity: form.relative_permittivity,
+    resistance_ohm_per_km_at_reference: form.resistance_ohm_per_km_at_reference,
+    temperature_c: form.temperature_c,
+    reference_temperature_c: form.reference_temperature_c,
+    temp_coefficient_per_c: form.temp_coefficient_per_c,
+  };
+}
 
 export type StudyOptions = {
   fault: FaultType;
@@ -57,6 +140,7 @@ export type StudyOptions = {
   targetBusId?: string;
   motorKva?: number;
   loadFactor?: number;
+  lineConstants?: LineConstantsForm;
 };
 
 export type StudyRequest = { endpoint: string; body: Record<string, unknown> };
@@ -141,6 +225,11 @@ export function buildStudyRequest(
       return {
         endpoint: "/grid/scale",
         body: { grid, load_factor: options.loadFactor ?? 1.5 },
+      };
+    case "line_constants":
+      return {
+        endpoint: "/studies/line-constants",
+        body: buildLineConstantsPayload(options.lineConstants ?? LINE_CONSTANT_PRESETS.overhead),
       };
   }
 }
@@ -343,6 +432,17 @@ export function summarizeAnalysis(action: string, payload: unknown): string[] {
         `Added ${fmt(summary.total_added, 0)} · removed ${fmt(summary.total_removed, 0)} · modified ${fmt(summary.total_modified, 0)} (other vs current).`,
       ];
     }
+    case "line_constants": {
+      const kind = String(body.kind ?? "overhead");
+      const lines: string[] = [];
+      if (kind === "overhead") {
+        lines.push(`Overhead line constants: R1 ${fmt(body.r_ohm_per_km)} Ω/km · X1 ${fmt(body.x1_ohm_per_km)} Ω/km · C1 ${fmt(body.c1_nf_per_km)} nF/km · Z0 R0 ${fmt(body.r0_ohm_per_km)} Ω/km · X0 ${fmt(body.x0_ohm_per_km)} Ω/km · C0 ${fmt(body.c0_nf_per_km)} nF/km`);
+      } else {
+        lines.push(`Cable line constants: R1 ${fmt(body.r_ohm_per_km)} Ω/km · X1 ${fmt(body.x1_ohm_per_km)} Ω/km · C1 ${fmt(body.c1_nf_per_km)} nF/km · Z0 not modelled (coaxial cable)`);
+      }
+      const notes = Array.isArray(body.notes) ? body.notes.map(String) : [];
+      return [...lines, ...notes.slice(0, 3)];
+    }
     default:
       return ["Completed — see table / JSON below."];
   }
@@ -376,6 +476,20 @@ export function extractTable(payload: unknown): AnalysisTable | null {
       }
     }
     if (columns.length) return { columns, rows };
+  }
+  if (body.r_ohm_per_km != null || body.x1_ohm_per_km != null || body.c1_nf_per_km != null) {
+    return {
+      columns: ["kind", "r_ohm_per_km", "x1_ohm_per_km", "c1_nf_per_km", "r0_ohm_per_km", "x0_ohm_per_km", "c0_nf_per_km"],
+      rows: [{
+        kind: String(body.kind ?? ""),
+        r_ohm_per_km: body.r_ohm_per_km,
+        x1_ohm_per_km: body.x1_ohm_per_km,
+        c1_nf_per_km: body.c1_nf_per_km,
+        r0_ohm_per_km: body.r0_ohm_per_km,
+        x0_ohm_per_km: body.x0_ohm_per_km,
+        c0_nf_per_km: body.c0_nf_per_km,
+      }],
+    };
   }
   return null;
 }

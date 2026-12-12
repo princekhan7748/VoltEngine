@@ -68,10 +68,12 @@ import { buildSldSvg, svgToPngBlob } from "./model/sldExport";
 import {
   buildStudyRequest,
   extractTable,
+  LINE_CONSTANT_PRESETS,
   STUDY_ACTIONS,
   summarizeAnalysis,
   type FaultCase,
   type FaultType,
+  type LineConstantsForm,
   type StudyActionId,
 } from "./model/studies";
 import {
@@ -169,6 +171,18 @@ function errorDetail(payload: unknown, fallback: string): string {
   if (typeof detail === "string") return detail;
   if (detail != null) return JSON.stringify(detail);
   return fallback;
+}
+
+function lineConstantNumberField(label: string, value: number | null, onChange: (next: number | null) => void) {
+  return (
+    <label className="study-field">
+      <span>{label}</span>
+      <input type="number" step="any" value={value ?? ""} onChange={(event) => {
+        const raw = event.target.value;
+        onChange(raw === "" ? null : Number(raw));
+      }} />
+    </label>
+  );
 }
 
 function records(grid: Grid, kind: ElementKind): Element[] {
@@ -362,6 +376,7 @@ function App() {
   const [faultCase, setFaultCase] = useState<FaultCase>("max");
   const [targetBusId, setTargetBusId] = useState("");
   const [motorKva, setMotorKva] = useState("100");
+  const [lineConstants, setLineConstants] = useState<LineConstantsForm>(LINE_CONSTANT_PRESETS.overhead);
   const [bomCurrency, setBomCurrency] = useState("");
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [tccReport, setTccReport] = useState<TccReport | null>(null);
@@ -1023,6 +1038,16 @@ function App() {
     return ids[ids.length - 1] ?? "";
   }, [grid.buses, selected, targetBusId]);
 
+  const updateLineConstantsField = (key: keyof LineConstantsForm, value: number | null) => {
+    setLineConstants((current) => ({ ...current, [key]: value }));
+  };
+  const updateLineConstantsPosition = (index: number, axis: 0 | 1, value: number) => {
+    setLineConstants((current) => ({
+      ...current,
+      positions: current.positions.map((p, i) => (i === index ? [axis === 0 ? value : p[0], axis === 1 ? value : p[1]] : p)),
+    }));
+  };
+
   const runAnalysis = useCallback(async (action: StudyActionId) => {
     const label = STUDY_ACTIONS.find((item) => item.id === action)?.label ?? action;
     setBusy(true);
@@ -1034,6 +1059,7 @@ function App() {
         faultCase,
         targetBusId: resolvedTargetBusId(),
         motorKva: Number(motorKva) || 100,
+        lineConstants,
       });
       const response = await fetch(`${base}${request.endpoint}`, {
         method: "POST",
@@ -1058,7 +1084,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [currentFileName, currentFilePath, faultCase, faultType, grid, log, motorKva, replaceGrid, resolveApiBase, resolvedTargetBusId]);
+  }, [currentFileName, currentFilePath, faultCase, faultType, grid, lineConstants, log, motorKva, replaceGrid, resolveApiBase, resolvedTargetBusId]);
 
   const relays = grid.relays ?? [];
   const coordinationPairs = grid.coordination_pairs ?? [];
@@ -1860,6 +1886,45 @@ function App() {
                 <button disabled={busy} onClick={() => void runAnalysis(study.id)}>Run</button>
               </div>
             ))}</div>
+            <div className="study-controls">
+              <label className="study-field"><span>Kind</span>
+                <select value={lineConstants.kind} onChange={(event) => setLineConstants({ ...lineConstants, kind: event.target.value as LineConstantsForm["kind"] })}>
+                  <option value="overhead">overhead</option>
+                  <option value="cable">cable</option>
+                </select>
+              </label>
+              <button className="toolbar-btn" onClick={() => setLineConstants(LINE_CONSTANT_PRESETS.overhead)}>Preset: 11 kV ACSR</button>
+              <button className="toolbar-btn" onClick={() => setLineConstants(LINE_CONSTANT_PRESETS.cable)}>Preset: 95 mm² XLPE</button>
+            </div>
+            {lineConstants.kind === "overhead" ? (
+              <div className="study-controls">
+                {lineConstantNumberField("Frequency (Hz)", lineConstants.frequency_hz, (next) => updateLineConstantsField("frequency_hz", next))}
+                {lineConstantNumberField("Conductor radius (m)", lineConstants.conductor_radius_m, (next) => updateLineConstantsField("conductor_radius_m", next))}
+                {lineConstantNumberField("GMR (m)", lineConstants.gmr_m, (next) => updateLineConstantsField("gmr_m", next))}
+                {lineConstantNumberField("Resistance (Ω/km)", lineConstants.resistance_ohm_per_km, (next) => updateLineConstantsField("resistance_ohm_per_km", next))}
+                {lineConstantNumberField("Earth resistivity (Ω·m)", lineConstants.earth_resistivity_ohm_m, (next) => updateLineConstantsField("earth_resistivity_ohm_m", next))}
+                {lineConstantNumberField("Temperature (°C)", lineConstants.temperature_c, (next) => updateLineConstantsField("temperature_c", next))}
+                {lineConstantNumberField("Reference temp (°C)", lineConstants.reference_temperature_c, (next) => updateLineConstantsField("reference_temperature_c", next))}
+                {lineConstantNumberField("Temp coefficient (1/°C)", lineConstants.temp_coefficient_per_c, (next) => updateLineConstantsField("temp_coefficient_per_c", next))}
+                {lineConstants.positions.map((_, index) => (
+                  <span key={index}>
+                    {lineConstantNumberField(`Phase ${index + 1} x (m)`, lineConstants.positions[index]?.[0] ?? null, (next) => updateLineConstantsPosition(index, 0, next ?? (lineConstants.positions[index]?.[0] ?? 0)))}
+                    {lineConstantNumberField(`Phase ${index + 1} y (m)`, lineConstants.positions[index]?.[1] ?? null, (next) => updateLineConstantsPosition(index, 1, next ?? (lineConstants.positions[index]?.[1] ?? 0)))}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="study-controls">
+                {lineConstantNumberField("Frequency (Hz)", lineConstants.frequency_hz, (next) => updateLineConstantsField("frequency_hz", next))}
+                {lineConstantNumberField("Conductor area (mm²)", lineConstants.conductor_area_mm2, (next) => updateLineConstantsField("conductor_area_mm2", next))}
+                {lineConstantNumberField("Insulation thickness (m)", lineConstants.insulation_thickness_m, (next) => updateLineConstantsField("insulation_thickness_m", next))}
+                {lineConstantNumberField("Relative permittivity", lineConstants.relative_permittivity, (next) => updateLineConstantsField("relative_permittivity", next))}
+                {lineConstantNumberField("Resistance at reference (Ω/km)", lineConstants.resistance_ohm_per_km_at_reference, (next) => updateLineConstantsField("resistance_ohm_per_km_at_reference", next))}
+                {lineConstantNumberField("Temperature (°C)", lineConstants.temperature_c, (next) => updateLineConstantsField("temperature_c", next))}
+                {lineConstantNumberField("Reference temp (°C)", lineConstants.reference_temperature_c, (next) => updateLineConstantsField("reference_temperature_c", next))}
+                {lineConstantNumberField("Temp coefficient (1/°C)", lineConstants.temp_coefficient_per_c, (next) => updateLineConstantsField("temp_coefficient_per_c", next))}
+              </div>
+            )}
             <div className="study-file-actions">
               <button disabled={busy} onClick={() => rawInput.current?.click()}>Import PSS/E RAW…</button>
               <button disabled={busy} onClick={() => compareInput.current?.click()}>Compare with file…</button>
