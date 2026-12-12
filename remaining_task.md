@@ -129,7 +129,7 @@ Legend: `[x]` done · `[~]` partial · `[ ]` missing.
 - [ ] **H1. Cross-platform sidecar + desktop builds** (macOS, Linux) and CI matrix.
 - [ ] **H2. Code-signed installer + auto-update + versioning.**
 - [ ] **H3. Crash reporting** (opt-in) and error-boundary telemetry.
-- [~] **H4. E2E release gate** (WebView2/Playwright): add/select/drag/delete, save/open, benchmark load, each study, BOM/report export. This would have caught P0. — Partial (`f4e2f52`): Playwright against real API + built preview; 7 tests + TCC test = 8 passed (add/select/drag/delete/undo, annotation, load flow, benchmark, theme). Save/open, per-study and export coverage still missing — extend when touching those flows.
+- [~] **H4. E2E release gate** (WebView2/Playwright): add/select/drag/delete, save/open, benchmark load, each study, BOM/report export. This would have caught P0. — Partial: Playwright against real API + built preview, **15 passed** (`apps/web/e2e/smoke.spec.ts`): add/select/drag/delete/undo, annotation, load flow, short circuit (F6), benchmark load, save/open round-trip, TCC, cable sizing, arc flash + labels PDF, BOM XLSX, SLD SVG + PDF downloads, theme persistence. Remaining: per-study E2E for DC/sensitivities/SCOPF/harmonics/motor-start/timeseries/OPF/PV/QV/dynamics, compliance report export.
 - [~] **H5. Performance/scale tests** (15/100/1k buses, study runtime, UI responsiveness). — Partial (`core/tests/test_perf_scale.py`): LF at 15/100/1000 buses with wall+elapsed budgets (5/10/60 s), IEC + ANSI SC at 100 buses (<15 s each). UI responsiveness not yet measured.
 - [ ] **H6. Accessibility audit** (WCAG, keyboard-only canvas, screen reader).
 - [ ] **H7. UI localization** (English/Bangla strings, not just pack locales).

@@ -171,3 +171,39 @@ test("theme toggle persists to dark mode", async ({ page }) => {
   const stored = await page.evaluate(() => window.localStorage.getItem("voltengine-theme"));
   expect(stored).toBe("dark");
 });
+
+test("save/open round-trip: saved JSON reopens to the same node count", async ({ page }, testInfo) => {
+  await gotoApp(page);
+  await expect(page.locator(".react-flow__node")).toHaveCount(8);
+
+  // Save downloads the grid JSON; capture it to a temp file.
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator(".grouped-toolbar button", { hasText: "Save" }).first().click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.volt\.json$/);
+  await expect(page.locator(".statusbar")).toContainText("Saved");
+  const savedPath = testInfo.outputPath("roundtrip.volt.json");
+  await download.saveAs(savedPath);
+
+  // Mutate the canvas, then reopen the saved file: count must return to 8.
+  await page.locator('.toolbar-equip-item[title*="Busbar"]').click();
+  await expect(page.locator(".react-flow__node")).toHaveCount(9);
+  await page.locator('input[type="file"][accept=".json,.volt.json"]').first().setInputFiles(savedPath);
+  await expect(page.locator(".react-flow__node")).toHaveCount(8, { timeout: 30_000 });
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
+test("short-circuit study runs via F6 and reports converged", async ({ page }) => {
+  await gotoApp(page);
+  await page.keyboard.press("F6");
+  await expect(page.locator(".study-status")).toContainText("Short circuit converged", { timeout: 60_000 });
+  await expect(page.locator(".titlebar")).toBeVisible();
+});
+
+test("SLD PDF export downloads a PDF", async ({ page }) => {
+  await gotoApp(page);
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator(".grouped-toolbar button", { hasText: "SLD PDF" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("voltengine-sld.pdf");
+});
